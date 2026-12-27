@@ -30,6 +30,13 @@ test("Gomoku waits for an explicit mode choice and does not auto-join as a spect
   assert.match(html, /function setGomokuMode\(mode\)/);
 });
 
+test("online Gomoku polling prevents overlapping requests and backs off during outages", () => {
+  assert.match(html, /gomokuStateRequestInFlight/);
+  assert.match(html, /gomokuHeartbeatInFlight/);
+  assert.match(html, /Math\.min\(30000, 1000 \* Math\.pow\(2/);
+  assert.match(html, /window\.addEventListener\('online'/);
+});
+
 test("online Gomoku reports backend interruptions and automatically keeps polling", () => {
   assert.match(html, /在线对弈服务连接中断，正在自动重试/);
   assert.match(html, /if \(!response\.ok \|\| !Array\.isArray\(state\.board\)\)/);
