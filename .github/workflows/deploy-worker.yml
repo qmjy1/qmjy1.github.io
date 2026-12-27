@@ -10,6 +10,7 @@ on:
       - "migrations/**"
       - "wrangler.toml"
       - "public/**"
+      - "tools/build-music-manifest.mjs"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
