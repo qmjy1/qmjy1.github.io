@@ -278,15 +278,19 @@ async function handle(request, env) {
   if (method === "GET" && path === "/stats/get") {
     const snapshot = await readStaticJson(env, "/data/forum.json", []);
     const tracks = await readStaticJson(env, "/data/music.json", []);
-    const songs = Array.isArray(tracks) ? tracks.length : 0;
+    let songs = Array.isArray(tracks) ? tracks.length : 0;
     let posts = Array.isArray(snapshot) ? Math.min(snapshot.length, 100) : 0;
     let databaseAvailable = true;
     try {
-      const { results } = await env.DB.prepare("SELECT content, COALESCE(legacy_time, strftime('%m月%d日 %H:%M', created_at)) AS time FROM forum_posts ORDER BY id DESC LIMIT 100").all();
-      posts = mergeForumPosts(results, snapshot).length;
+      const [forumRows, musicRows] = await Promise.all([
+        env.DB.prepare("SELECT content, COALESCE(legacy_time, strftime('%m月%d日 %H:%M', created_at)) AS time FROM forum_posts ORDER BY id DESC LIMIT 100").all(),
+        env.DB.prepare("SELECT id FROM community_music ORDER BY id DESC LIMIT 200").all()
+      ]);
+      posts = mergeForumPosts(forumRows.results, snapshot).length;
+      songs += Array.isArray(musicRows.results) ? musicRows.results.length : 0;
     } catch (error) {
       databaseAvailable = false;
-      console.warn("[qmjy-stats] D1 unavailable; returning static forum count:", error?.name || "Error");
+      console.warn("[qmjy-stats] D1 unavailable; returning static forum and music counts:", error?.name || "Error");
     }
     return json({ days: 0, songs, posts, database_available: databaseAvailable });
   }
