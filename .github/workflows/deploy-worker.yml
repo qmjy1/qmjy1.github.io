@@ -126,3 +126,15 @@ jobs:
             exit 1
           fi
           node -e 'const a=require("./build/worker-smoke/ai.json"); if(a.status!=="cloud_ready") throw new Error("AI is not cloud_ready: "+JSON.stringify(a));'
+          admin_status="$(curl -sS -o build/worker-smoke/admin-login.json -w "%{http_code}" -X POST -H "content-type: application/json" --data '{"password":"qmjy-deployment-readiness-probe-invalid"}' "$base/admin/login")"
+          case "$admin_status" in
+            401|429) echo "Administrator login secret PASS" ;;
+            503) echo "::warning::ADMIN_PASSWORD is not configured or admin login is temporarily unavailable." ;;
+            *) echo "::error::Unexpected admin login readiness status: $admin_status"; cat build/worker-smoke/admin-login.json; exit 1 ;;
+          esac
+          owner_status="$(curl -sS -o build/worker-smoke/owner-login.json -w "%{http_code}" -X POST -H "content-type: application/json" --data '{"password":"qmjy-deployment-readiness-probe-invalid"}' "$base/ai/owner-login")"
+          case "$owner_status" in
+            401|429) echo "Owner-mode login secret PASS" ;;
+            503) echo "::warning::OWNER_MODE_PASSWORD is not configured or owner mode is temporarily unavailable." ;;
+            *) echo "::error::Unexpected owner-mode readiness status: $owner_status"; cat build/worker-smoke/owner-login.json; exit 1 ;;
+          esac
