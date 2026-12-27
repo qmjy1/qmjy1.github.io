@@ -1901,11 +1901,19 @@ async function joinGomoku() { if (gomokuJoined) return; gomokuJoined=true; resiz
 function updateGomokuJoinLabel(d={}) { const el=document.getElementById('gomoku-role'); if(!el)return; el.innerText=d.role==='p1'?'玩家1':d.role==='p2'?'玩家2':d.role==='queued'?'排队等待中（第'+(d.queue_position||'…')+'位）':'等待玩家入场'; }
 function gomokuReset() { if(confirm('确定要重置游戏吗？')) fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_token:sessionStorage.getItem('gomo_session_token')||'',action:'reset'})}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'重置失败');showToast('游戏已重置，请重新开始！');}).catch(e=>showToast(e.message)); }
 let gomokuHeartbeatAt=0;
-function fetchGomokuState() {
+let gomokuStateRequestInFlight=false;
+let gomokuHeartbeatInFlight=false;
+let gomokuFailureCount=0;
+let gomokuRetryAt=0;
+async function fetchGomokuState() {
     if (typeof currentPage !== 'undefined' && currentPage !== 'games') return;
+    if (gomokuStateRequestInFlight || Date.now() < gomokuRetryAt) return;
+
+    gomokuStateRequestInFlight=true;
     const token = sessionStorage.getItem('gomo_session_token') || '';
-    if (token && Date.now() - gomokuHeartbeatAt > 10000) {
+    if (token && !gomokuHeartbeatInFlight && Date.now() - gomokuHeartbeatAt > 10000) {
         gomokuHeartbeatAt = Date.now();
+        gomokuHeartbeatInFlight = true;
         fetch('/api/heartbeat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1914,27 +1922,40 @@ function fetchGomokuState() {
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.error || '在线玩家会话暂时不可用');
             if (data.role) { gomokuMyRole = data.role; updateGomokuJoinLabel(data); }
-        }).catch(error => {
-            if (error && error.name === 'AbortError') {
-                const status = document.getElementById('gomoku-status');
-                if (status) status.innerText = '在线对弈连接超时，正在自动重试……';
-            }
+        }).catch(() => {
+            const status = document.getElementById('gomoku-status');
+            if (status) status.innerText = '在线玩家会话暂时不可用，正在重连……';
+        }).finally(() => {
+            gomokuHeartbeatInFlight=false;
         });
     }
-    fetch('/api/state').then(async response => {
+
+    try {
+        const response = await fetch('/api/state');
         const state = await response.json().catch(() => ({}));
         if (!response.ok || !Array.isArray(state.board)) {
             throw new Error(state.error || '在线对弈服务暂时不可用');
         }
-        return state;
-    }).then(state => {
         gomokuState = state;
+        gomokuFailureCount=0;
+        gomokuRetryAt=0;
         updateGomokuUI(state);
-    }).catch(() => {
+    } catch (error) {
+        gomokuFailureCount++;
+        const retryDelay = Math.min(30000, 1000 * Math.pow(2, Math.min(gomokuFailureCount - 1, 5)));
+        gomokuRetryAt = Date.now() + retryDelay;
         const status = document.getElementById('gomoku-status');
-        if (status) status.innerText = '在线对弈服务连接中断，正在自动重试……';
-    });
+        if (status) status.innerText = error && error.name === 'AbortError'
+            ? '在线对弈连接超时，正在自动重试……'
+            : '在线对弈服务连接中断，正在自动重试……';
+    } finally {
+        gomokuStateRequestInFlight=false;
+    }
 }
+window.addEventListener('online', () => {
+    gomokuRetryAt=0;
+    if (typeof currentPage === 'undefined' || currentPage === 'games') fetchGomokuState();
+});
 function updateGomokuUI(s) { const bs = JSON.stringify(s.board); if (bs !== gomokuLastBoardStr) { drawGomokuBoard(s.board); gomokuLastBoardStr = bs; } document.getElementById('gomoku-status').innerText = s.last_action_msg || '对弈中...'; const dot = document.getElementById('gomoku-turn-dot'); if (s.status === 'playing') { dot.className = 'piece-dot ' + (s.current_player === 1 ? 'black' : 'white'); document.getElementById('gomoku-timer').innerText = '⏱ ' + s.time_left + 's'; } else { document.getElementById('gomoku-timer').innerText = '⏱ --'; } document.getElementById('gomoku-match-btn').style.display = 'none'; document.getElementById('gomoku-play-btn').style.display = 'none'; if (['p1','p2'].includes(gomokuMyRole)) { const assignedRole = s.roles ? s.roles[gomokuMyRole] : null; if (assignedRole) document.getElementById('gomoku-role').innerText = assignedRole === 'black' ? '黑棋' : '白棋'; const myTurn = (assignedRole === 'black' && s.current_player === 1) || (assignedRole === 'white' && s.current_player === 2); const u = document.getElementById('gomoku-undo'), d = document.getElementById('gomoku-draw'); if (assignedRole) { u.innerText = '悔棋 (' + (s.undo_left[assignedRole] || 0) + ')'; d.innerText = '求和 (' + (s.draw_left[assignedRole] || 0) + ')'; } u.disabled = !myTurn || s.status !== 'playing' || s.undo_left[assignedRole] <= 0 || s.pending_action !== null; d.disabled = !myTurn || s.status !== 'playing' || s.draw_left[assignedRole] <= 0 || s.pending_action !== null; if (s.status === 'ready_match') document.getElementById('gomoku-match-btn').style.display = 'inline-block'; else if (s.status === 'ready_play') document.getElementById('gomoku-play-btn').style.display = 'inline-block'; } if (s.pending_action && s.requester !== (gomokuMyRole === 'p1' ? 'black' : 'white') && ['p1','p2'].includes(gomokuMyRole)) { document.getElementById('confirm-title').innerText = s.pending_action === 'undo' ? '⚠️ 对方请求悔棋' : '🤝 对方请求和棋'; document.getElementById('confirm-overlay').style.display = 'flex'; } else { document.getElementById('confirm-overlay').style.display = 'none'; } }
 function drawGomokuBoard(board) { if (!gomokuCtx) return; const c = gomokuCanvas; gomokuCtx.clearRect(0, 0, c.width, c.height); const g = gomokuCtx.createLinearGradient(0, 0, c.width, c.height); g.addColorStop(0, '#e0b184'); g.addColorStop(1, '#c28b5e'); gomokuCtx.fillStyle = g; gomokuCtx.fillRect(0, 0, c.width, c.height); gomokuCtx.strokeStyle = 'rgba(62,39,35,0.4)'; gomokuCtx.lineWidth = 1; for (let i = 0; i < 15; i++) { let p = gomokuPadding + i * gomokuGridSize; gomokuCtx.beginPath(); gomokuCtx.moveTo(gomokuPadding, p); gomokuCtx.lineTo(c.width - gomokuPadding, p); gomokuCtx.stroke(); gomokuCtx.beginPath(); gomokuCtx.moveTo(p, gomokuPadding); gomokuCtx.lineTo(p, c.height - gomokuPadding); gomokuCtx.stroke(); } [[3,3],[11,3],[3,11],[11,11],[7,7]].forEach(([x,y]) => { const px = gomokuPadding + x*gomokuGridSize, py = gomokuPadding + y*gomokuGridSize; gomokuCtx.beginPath(); gomokuCtx.arc(px, py, 4, 0, Math.PI*2); gomokuCtx.fillStyle = 'rgba(62,39,35,0.6)'; gomokuCtx.fill(); }); if (board) { for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++) if (board[y][x] !== 0) drawGomokuPiece(x, y, board[y][x]); } }
 function drawGomokuPiece(x, y, p) { const px = gomokuPadding + x*gomokuGridSize, py = gomokuPadding + y*gomokuGridSize, r = gomokuGridSize * 0.42; gomokuCtx.beginPath(); gomokuCtx.arc(px, py, r, 0, Math.PI*2); const isB = p === 1; const g = gomokuCtx.createRadialGradient(px - r*0.4, py - r*0.4, r*0.1, px, py, r*1.2); if (isB) { g.addColorStop(0, '#666'); g.addColorStop(0.5, '#111'); g.addColorStop(1, '#000'); } else { g.addColorStop(0, '#fff'); g.addColorStop(0.6, '#e6e6e6'); g.addColorStop(1, '#aaa'); } gomokuCtx.fillStyle = g; gomokuCtx.fill(); }
