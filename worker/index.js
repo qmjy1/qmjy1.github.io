@@ -351,6 +351,7 @@ async function handle(request, env) {
       return json({ reply: result.choices?.[0]?.message?.content || "暂时没有收到回复。" });
     } catch (error) {
       // Keep diagnostics in Worker logs without exposing provider details or secrets to visitors.
+      // This branch also lets operators distinguish upstream failures from browser/network failures.
       console.error("[qmjy-ai] upstream request failed:", error?.name || "Error");
       return json({ reply: error?.name === "TimeoutError" || error?.name === "AbortError"
         ? "AI 服务响应超时，请稍后重试。"
