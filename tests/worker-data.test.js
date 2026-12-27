@@ -211,8 +211,8 @@ test("statistics retain static counts when D1 is temporarily unavailable", async
   const env = makeEnv();
   const originalPrepare = env.DB.prepare.bind(env.DB);
   env.DB.prepare = sql => {
-    if (sql.includes("COUNT(*) AS posts")) {
-      return { async first() { throw new Error("private D1 diagnostic"); } };
+    if (sql.includes("FROM forum_posts ORDER BY")) {
+      return { async all() { throw new Error("private D1 diagnostic"); } };
     }
     return originalPrepare(sql);
   };
