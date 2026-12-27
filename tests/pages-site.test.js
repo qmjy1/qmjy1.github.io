@@ -19,6 +19,11 @@ test("Pages entry point loads the static adapter", async () => {
   assert.match(adapter, /qmjy-pages-avatar/);
   assert.match(adapter, /qmjy-pages-profile/);
   assert.match(adapter, /syncLegacyAvatar/);
+  assert.match(adapter, /API_TIMEOUT_MS = 30000/);
+  assert.match(adapter, /requestBackend/);
+  assert.match(adapter, /window\.setInterval/);
+  assert.match(html, /连接 AI 后端失败/);
+  assert.doesNotMatch(html, /网络错误或后端未启动/);
   assert.doesNotThrow(() => new vm.Script(adapter), "Pages adapter must be valid JavaScript");
 });
 
