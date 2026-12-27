@@ -80,6 +80,7 @@ test("Worker statistics use the same deduplicated forum count as the forum API",
   assert.match(worker, /posts = mergeForumPosts\(forumRows\.results, snapshot\)\.length/);
   assert.match(worker, /function mergeMusicTracks\(databaseTracks, communitySnapshot, staticTracks\)/);
   assert.match(worker, /songs = mergeMusicTracks\(musicRows\.results, communitySnapshot, tracks\)\.length/);
+  assert.match(worker, /SELECT file FROM community_music/);
   assert.match(worker, /community-music\.json/);
   assert.match(worker, /database_available: databaseAvailable/);
   assert.doesNotMatch(worker, /databasePosts \+ snapshotPosts/);
