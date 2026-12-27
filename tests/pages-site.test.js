@@ -27,6 +27,8 @@ test("Pages entry point loads the static adapter", async () => {
   assert.match(adapter, /healthCheckPromise/);
   assert.match(adapter, /refreshActivePageAfterRecovery/);
   assert.match(adapter, /Promise\.allSettled\(refresh\)/);
+  assert.match(adapter, /数据库连接异常/);
+  assert.match(adapter, /无法连接在线后端/);
   assert.match(html, /连接 AI 后端失败/);
   assert.match(html, /pageId === 'ai'\) pingUrl = '\/ai\/start'/);
   assert.match(html, /pageId === 'ai' \? \{ method: 'POST' \} : \{\}/);
