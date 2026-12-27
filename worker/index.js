@@ -57,11 +57,18 @@ async function isAdmin(request, env) {
       return false;
     }
     return true;
-  } catch { return false; }
+  } catch (error) {
+    console.warn("[qmjy-admin] session validation unavailable:", error?.name || "Error");
+    throw new Error("admin_session_store_unavailable");
+  }
 }
 async function requireAdmin(request, env) {
-  if (!(await isAdmin(request, env))) return json({ error: "需要管理员登录" }, 403);
-  return null;
+  try {
+    if (!(await isAdmin(request, env))) return json({ error: "需要管理员登录" }, 403);
+    return null;
+  } catch {
+    return json({ error: "管理员会话暂时无法验证，请稍后重试。" }, 503);
+  }
 }
 async function readJson(request, max = 256_000) {
   const len = Number(request.headers.get("content-length") || 0);
@@ -308,7 +315,10 @@ async function handle(request, env) {
       await env.DB.prepare("INSERT INTO site_assets(asset_key,content_type,data) VALUES('avatar',?,?) ON CONFLICT(asset_key) DO UPDATE SET content_type=excluded.content_type,data=excluded.data,updated_at=CURRENT_TIMESTAMP")
         .bind(type, binary).run();
       return json({ status: "ok" });
-    } catch (e) { return bad(e.message || "头像保存失败", 503); }
+    } catch (error) {
+      console.error("[qmjy-avatar] upload failed:", error?.name || "Error");
+      return bad("头像保存失败，请稍后重试。", 503);
+    }
   }
   if (method === "GET" && path === "/music/list") {
     const snapshot = await readStaticJson(env, "/data/music.json", []);
