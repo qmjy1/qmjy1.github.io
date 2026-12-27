@@ -1727,7 +1727,13 @@ async function sendChat() {
         document.getElementById('loading-msg')?.remove();
         const errorDiv = document.createElement('div');
         errorDiv.className = 'msg ai';
-        errorDiv.innerText = "网络错误或后端未启动";
+        if (error && error.name === "AbortError") {
+            errorDiv.innerText = "AI 请求超时。后端可能仍在运行，请稍后重试。";
+        } else if (error instanceof TypeError) {
+            errorDiv.innerText = "连接 AI 后端失败（网络、DNS 或跨域连接异常）。主页和静态内容仍可正常使用。";
+        } else {
+            errorDiv.innerText = error?.message || "AI 服务暂时不可用，请稍后重试。";
+        }
         chatBox.appendChild(errorDiv);
     }
     chatBox.scrollTop = chatBox.scrollHeight;
