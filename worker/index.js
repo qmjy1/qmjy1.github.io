@@ -188,8 +188,9 @@ async function handle(request, env) {
   if (method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" } });
 
   if (method === "GET" && path === "/health") {
-    // Validate the schema used by every live feature, not just that the D1 binding responds.
-    // LIMIT 0 verifies table/column availability without reading user records.
+    // The public liveness probe runs frequently for every open page. Keep it to one
+    // inexpensive D1 round-trip; full schema validation is reserved for deployments.
+    const deep = url.searchParams.get("deep") === "1";
     const requiredSchema = [
       "SELECT id, data, updated_at FROM profile LIMIT 0",
       "SELECT id, content, created_at, legacy_time FROM forum_posts LIMIT 0",
@@ -202,15 +203,18 @@ async function handle(request, env) {
     ];
     try {
       await env.DB.prepare("SELECT 1 AS ok").first();
-      await Promise.all(requiredSchema.map(query => env.DB.prepare(query).first()));
-      return json({ status: "ok", service: "qmjy-portal-worker", database: "ok", schema: "ok", media: "static_assets" });
+      if (deep) await Promise.all(requiredSchema.map(query => env.DB.prepare(query).first()));
+      return json({
+        status: "ok", service: "qmjy-portal-worker", database: "ok",
+        schema: deep ? "ok" : "not_checked", media: "static_assets"
+      });
     } catch (error) {
       console.warn("[qmjy-health] D1 health/schema check failed:", error?.name || "Error");
       return json({
         status: "degraded",
         service: "qmjy-portal-worker",
         database: "unavailable_or_unconfigured",
-        schema: "incomplete_or_unavailable",
+        schema: deep ? "incomplete_or_unavailable" : "not_checked",
         media: "static_assets"
       }, 503);
     }
