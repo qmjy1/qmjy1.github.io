@@ -74,7 +74,8 @@
     try { local = JSON.parse(localStorage.getItem("qmjy-pages-profile") || "{}"); } catch (_) {}
     // Empty stale local/API fields must not blank out the preserved profile snapshot.
     const merged = { ...(fallback || {}) };
-    for (const source of [remote, local]) {
+    // The live Worker copy is authoritative; localStorage is only a legacy fallback.
+    for (const source of [local, remote]) {
       for (const [key, value] of Object.entries(source || {})) {
         if (value !== null && value !== undefined && value !== "") merged[key] = value;
       }
