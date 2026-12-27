@@ -107,6 +107,8 @@ jobs:
           node -e 'const p=require("./build/worker-smoke/forum.json"); if(!Array.isArray(p) || p.length<9) throw new Error("Forum recovery incomplete: "+(p?.length||0)+" posts"); console.log("Forum posts:",p.length);'
           curl -fsS "$base/music/list" -o build/worker-smoke/music.json
           node -e 'const p=require("./build/worker-smoke/music.json"); if(!Array.isArray(p) || p.length<4) throw new Error("Music catalog incomplete: "+(p?.length||0)+" tracks; expected at least 4"); console.log("Music tracks:",p.length);'
+          curl -fsS "$base/stats/get" -o build/worker-smoke/stats.json
+          node -e 'const s=require("./build/worker-smoke/stats.json"), f=require("./build/worker-smoke/forum.json"), m=require("./build/worker-smoke/music.json"), snapshot=require("./public/data/forum.json"); if(!s.database_available || s.posts!==f.length || s.songs!==m.length) throw new Error("Homepage statistics disagree with forum/music APIs: "+JSON.stringify({stats:s,forum:f.length,music:m.length})); const key=p=>JSON.stringify([p.content||"",p.time||""]); for(const post of snapshot){const expected=snapshot.filter(item=>key(item)===key(post)).length, actual=f.filter(item=>key(item)===key(post)).length; if(actual!==expected) throw new Error("Legacy forum snapshot count mismatch for: "+post.content);} console.log("Homepage statistics and migrated forum snapshots PASS");'
           curl -fsS "$base/avatar" -o build/worker-smoke/avatar.bin
           test -s build/worker-smoke/avatar.bin
           echo "Avatar asset PASS"
