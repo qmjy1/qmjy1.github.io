@@ -108,6 +108,19 @@ test("legacy profile, music, and forum fallback renderers never inject stored co
   assert.doesNotMatch(profile, /javascript:/i);
 });
 
+test("legacy upload and forum handlers use the public API contract and report failures", async () => {
+  const html = await read("public/index.html");
+  const start = html.indexOf("function requestMusicUpload()");
+  const end = html.indexOf("async function sendChat()", start);
+  assert.ok(start >= 0 && end > start, "legacy upload and forum handlers must exist");
+  const handlers = html.slice(start, end);
+  assert.match(handlers, /body: file/);
+  assert.match(handlers, /URLSearchParams/);
+  assert.doesNotMatch(handlers, /checkPassword/);
+  assert.match(handlers, /if \(!response\.ok\)/);
+  assert.match(handlers, /帖子已发布到论坛/);
+});
+
 test("playlist renders user-uploaded track names as text, not HTML", async () => {
   const html = await read("public/index.html");
   const start = html.indexOf("function renderPlaylist()");
