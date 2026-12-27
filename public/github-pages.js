@@ -87,9 +87,18 @@
       if (!response.ok) throw new Error("HTTP " + response.status);
       musicCache = await response.json();
     } catch (_) {
-      if (!musicCache) musicCache = await readJson("./data/music.json", []);
+      const [staticTracks, communityTracks] = await Promise.all([
+        readJson("./data/music.json", []),
+        readJson("./data/community-music.json", [])
+      ]);
+      // The Worker is authoritative while online. During an outage, combine the
+      // two Pages snapshots and mark community files as Pages-hosted fallbacks.
+      musicCache = [
+        ...(Array.isArray(communityTracks) ? communityTracks.map(track => ({ ...track, pagesFallback: true })) : []),
+        ...(Array.isArray(staticTracks) ? staticTracks : [])
+      ];
     }
-    return musicCache || [];
+    return Array.isArray(musicCache) ? musicCache : [];
   }
   window.fetch = async function(input, init = {}) {
     let url;
@@ -106,14 +115,15 @@
         if (response.ok) return response;
         throw new Error("HTTP " + response.status);
       } catch (_) {
-        const [forum, music] = await Promise.all([
+        const [forum, music, communityMusic] = await Promise.all([
           readJson("./data/forum.json", []),
-          readJson("./data/music.json", [])
+          readJson("./data/music.json", []),
+          readJson("./data/community-music.json", [])
         ]);
         return json({
           days: 0,
           posts: Array.isArray(forum) ? forum.length : 0,
-          songs: Array.isArray(music) ? music.length : 0,
+          songs: (Array.isArray(music) ? music.length : 0) + (Array.isArray(communityMusic) ? communityMusic.length : 0),
           database_available: false
         });
       }
@@ -316,6 +326,7 @@
     const file = raw.split("/").map(encodeURIComponent).join("/");
     // Repository-managed tracks remain playable directly from Pages during a Worker outage.
     // Community uploads use the Worker until the Pages asset deployment catches up.
+    if (track.pagesFallback) return new URL("./music/" + file, document.baseURI).href;
     if (raw.startsWith("community/")) return API_BASE + "/music/file/" + file;
     return new URL("./music/" + file, document.baseURI).href;
   }
