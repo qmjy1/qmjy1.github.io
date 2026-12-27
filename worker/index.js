@@ -79,16 +79,21 @@ async function readStaticJson(env, path, fallback) {
 }
 async function profileGet(env) {
   const fallback = await readStaticJson(env, "/data/profile.json", DEFAULT_PROFILE);
-  const row = await env.DB.prepare("SELECT data FROM profile WHERE id=1").first();
-  if (!row) return fallback;
-  let stored;
-  try { stored = JSON.parse(row.data); } catch { stored = {}; }
-  // Keep stored values, but recover fields that were lost or left blank during migration.
-  const merged = { ...fallback };
-  for (const [key, value] of Object.entries(stored || {})) {
-    if (value !== null && value !== undefined && value !== "") merged[key] = value;
+  try {
+    const row = await env.DB.prepare("SELECT data FROM profile WHERE id=1").first();
+    if (!row) return fallback;
+    let stored;
+    try { stored = JSON.parse(row.data); } catch { stored = {}; }
+    // Keep stored values, but recover fields that were lost or left blank during migration.
+    const merged = { ...fallback };
+    for (const [key, value] of Object.entries(stored || {})) {
+      if (value !== null && value !== undefined && value !== "") merged[key] = value;
+    }
+    return merged;
+  } catch (error) {
+    console.warn("[qmjy-profile] D1 unavailable; returning static profile snapshot:", error?.name || "Error");
+    return fallback;
   }
-  return merged;
 }
 async function checkRateLimit(env, request, scope, limit, windowSeconds) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -219,10 +224,15 @@ async function handle(request, env) {
     }
   }
   if (method === "GET" && path === "/forum/get") {
-    const { results } = await env.DB.prepare("SELECT content, COALESCE(legacy_time, strftime('%m月%d日 %H:%M', created_at)) AS time FROM forum_posts ORDER BY id DESC LIMIT 100").all();
     const snapshot = await readStaticJson(env, "/data/forum.json", []);
-    // Keep the preserved posts visible after the first new D1 post is published.
-    return json([...(results || []), ...(Array.isArray(snapshot) ? snapshot : [])].slice(0, 100));
+    try {
+      const { results } = await env.DB.prepare("SELECT content, COALESCE(legacy_time, strftime('%m月%d日 %H:%M', created_at)) AS time FROM forum_posts ORDER BY id DESC LIMIT 100").all();
+      // Keep the preserved posts visible after the first new D1 post is published.
+      return json([...(results || []), ...(Array.isArray(snapshot) ? snapshot : [])].slice(0, 100));
+    } catch (error) {
+      console.warn("[qmjy-forum] D1 unavailable; returning static forum snapshot:", error?.name || "Error");
+      return json(Array.isArray(snapshot) ? snapshot.slice(0, 100) : []);
+    }
   }
   if (method === "POST" && path === "/forum/post") {
     try {
