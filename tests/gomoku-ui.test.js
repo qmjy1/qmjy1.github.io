@@ -30,6 +30,12 @@ test("Gomoku waits for an explicit mode choice and does not auto-join as a spect
   assert.match(html, /function setGomokuMode\(mode\)/);
 });
 
+test("online Gomoku reports backend interruptions and automatically keeps polling", () => {
+  assert.match(html, /在线对弈服务连接中断，正在自动重试/);
+  assert.match(html, /if \(!response\.ok \|\| !Array\.isArray\(state\.board\)\)/);
+  assert.match(html, /fetch\('\/api\/state'\)/);
+});
+
 test("AI difficulty selector contains four levels", () => {
   for (const value of ["1", "2", "3", "4"]) {
     assert.match(html, new RegExp(`<option value=["']${value}["']`));
