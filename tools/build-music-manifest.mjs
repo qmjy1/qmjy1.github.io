@@ -32,9 +32,6 @@ async function walk(directory) {
   for (const entry of entries) {
     const absolute = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      // Community uploads are listed from D1 by the Worker; do not duplicate them
-      // in the generated static catalog after the next deployment.
-      if (directory === musicRoot && entry.name === "community") continue;
       files.push(...await walk(absolute));
     } else if (entry.isFile() && extensions.has(path.extname(entry.name).toLowerCase())) {
       const relative = path.relative(musicRoot, absolute).split(path.sep).join("/");
@@ -49,7 +46,13 @@ async function walk(directory) {
   return files;
 }
 
-const tracks = (await walk(musicRoot)).sort((a, b) => a.file.localeCompare(b.file, "zh-Hans"));
+const allTracks = (await walk(musicRoot)).sort((a, b) => a.file.localeCompare(b.file, "zh-Hans"));
+const communityTracks = allTracks.filter(track => track.file.startsWith("community/"));
+const staticTracks = allTracks.filter(track => !track.file.startsWith("community/"));
+
 await mkdir(outputDir, { recursive: true });
-await writeFile(path.join(outputDir, "music.json"), JSON.stringify(tracks, null, 2) + "\n", "utf8");
-console.log("Music manifest generated: " + tracks.length + " tracks.");
+await Promise.all([
+  writeFile(path.join(outputDir, "music.json"), JSON.stringify(staticTracks, null, 2) + "\n", "utf8"),
+  writeFile(path.join(outputDir, "community-music.json"), JSON.stringify(communityTracks, null, 2) + "\n", "utf8")
+]);
+console.log("Music manifests generated: " + staticTracks.length + " static + " + communityTracks.length + " community tracks.");
