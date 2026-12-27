@@ -21,7 +21,7 @@
 
 - 个人资料、媒体账号和头像：通过 Worker 写入 D1 或 Worker 关联的存储；前端保留静态头像和资料作为回退。
 - 论坛：读取 D1 新帖子并与 `public/data/forum.json` 历史快照合并。
-- 音乐盒：曲库清单由 `tools/build-music-manifest.mjs` 扫描 `public/music/` 生成；在线上传使用 Worker 与 GitHub 存储令牌。
+- 音乐盒：`tools/build-music-manifest.mjs` 分别生成静态曲库 `public/data/music.json` 与社区上传曲库 `public/data/community-music.json`；在线时由 Worker/D1 提供社区曲目，Worker 或 D1 不可用时由 Pages 合并两份清单并直接播放仓库文件。在线上传使用 Worker 与 GitHub 存储令牌。
 - AI：Worker 调用 DeepSeek API。需要在 GitHub Actions Secrets 配置 `DEEPSEEK_API_KEY`。
 - 在线五子棋：通过 Worker API 保存游戏状态；离线小游戏不依赖后端。
 - 静态回退：Worker 暂时不可达时，主页、静态资料、历史论坛快照和仓库内音乐仍应可浏览；资料同步、上传、AI 和在线联机等在线功能需要 Worker 恢复。
