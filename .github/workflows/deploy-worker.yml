@@ -12,6 +12,7 @@ on:
       - "wrangler.toml"
       - "public/**"
       - "tools/build-music-manifest.mjs"
+      - "tests/**"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
