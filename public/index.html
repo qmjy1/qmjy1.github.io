@@ -1649,11 +1649,22 @@ async function startAI() { const btn = document.getElementById('start-ai-btn'); 
 function changeLanguage(lang) { const t = translations[lang]; document.documentElement.lang = lang; document.querySelectorAll('[data-i18n]').forEach(el => { const key = el.getAttribute('data-i18n'); if (t[key]) el.innerText = t[key]; }); document.getElementById('post-content').placeholder = t.placeholder_post; document.getElementById('user-input').placeholder = t.placeholder_chat; document.getElementById('edit-gender-custom').placeholder = t.placeholder_gender_custom; document.getElementById('send-btn').innerText = t.send_btn; document.getElementById('start-ai-btn').innerText = t.start_ai_btn; document.getElementById('save-profile-btn').innerText = t.save; document.getElementById('cancel-profile-btn').innerText = t.cancel; document.getElementById('save-accounts-btn').innerText = t.save; document.getElementById('cancel-accounts-btn').innerText = t.cancel; updateAiModeUI(); setTimeout(() => { moveNavSlider(currentPage); }, 50); }
 async function checkPassword() {
     const existingToken = sessionStorage.getItem('admin_token') || '';
+    let check;
+    let result = {};
     try {
-        const check = await fetch('/admin/check', { headers: existingToken ? { 'X-Admin-Token': existingToken } : {} });
-        const result = await check.json().catch(() => ({}));
-        if (check.ok && result.status === 'ok') return true;
-    } catch (_) {}
+        check = await fetch('/admin/check', { headers: existingToken ? { 'X-Admin-Token': existingToken } : {} });
+        result = await check.json().catch(() => ({}));
+    } catch (error) {
+        showToast(error && error.name === 'AbortError'
+            ? '管理员服务响应超时，请稍后重试。'
+            : '无法连接管理员服务；现有登录会话已保留。');
+        return false;
+    }
+    if (check.ok && result.status === 'ok') return true;
+    if (check.status !== 403) {
+        showToast(result.error || '管理员服务暂时不可用，请稍后重试。');
+        return false;
+    }
     sessionStorage.removeItem('admin_token');
     const password = prompt('请输入管理员密码：');
     if (password === null || !password) return false;
