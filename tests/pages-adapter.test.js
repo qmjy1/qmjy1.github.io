@@ -71,6 +71,32 @@ test("fresh Worker profile data overrides a stale browser-local snapshot", async
   assert.equal(elements["p-name"].textContent, "服务器最新昵称");
 });
 
+test("server avatar is preferred and the legacy local avatar remains an outage fallback", async () => {
+  const legacyAvatar = "data:image/png;base64,b2xk";
+  const { window, elements } = await createAdapter(async input => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url === "https://qmjy1.github.io/data/profile.json") {
+      return new Response(JSON.stringify({ nickname: "静态昵称" }), { status: 200 });
+    }
+    if (url === "https://qmjy-portal.qmjy.workers.dev/profile/get") {
+      return new Response(JSON.stringify({ nickname: "服务器昵称" }), { status: 200 });
+    }
+    throw new Error("Unexpected request: " + url);
+  }, {
+    localStorageValues: {
+      "qmjy-pages-profile": JSON.stringify({ nickname: "旧昵称" }),
+      "qmjy-pages-avatar": legacyAvatar
+    }
+  });
+  elements["p-name"] = { textContent: "" };
+  elements["home-avatar-img"] = { src: "", onerror: null };
+  await window.loadProfile();
+  assert.equal(elements["p-name"].textContent, "服务器昵称");
+  assert.match(elements["home-avatar-img"].src, /^https:\/\/qmjy-portal\.qmjy\.workers\.dev\/avatar\?/);
+  elements["home-avatar-img"].onerror();
+  assert.equal(elements["home-avatar-img"].src, legacyAvatar);
+});
+
 test("Pages adapter retries a transient read failure once and reaches the Worker", async () => {
   const calls = [];
   const { window } = await createAdapter(async (input) => {
