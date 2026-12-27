@@ -346,9 +346,18 @@ async function handle(request, env) {
         : "你是一个客观、友好、简洁的中文 AI 助手。不要声称拥有未提供的个人记忆。";
       const payload = { model: env.DEEPSEEK_MODEL || "deepseek-chat", messages: [{ role: "system", content: systemPrompt }, { role: "user", content: message }], temperature: 0.7, max_tokens: 512 };
       const upstream = await fetch("https://api.deepseek.com/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env.DEEPSEEK_API_KEY }, body: JSON.stringify(payload), signal: AbortSignal.timeout(25000) });
-      const result = await upstream.json();
-      if (!upstream.ok) return json({ reply: "AI 服务暂时不可用。" }, 502);
-      return json({ reply: result.choices?.[0]?.message?.content || "暂时没有收到回复。" });
+      let result = {};
+      try { result = await upstream.json(); } catch { /* Upstream may return an empty or non-JSON error body. */ }
+      if (!upstream.ok) {
+        console.warn("[qmjy-ai] upstream returned HTTP status:", upstream.status);
+        const reply = upstream.status === 429
+          ? "AI 服务当前请求繁忙，请稍后重试。"
+          : upstream.status === 401 || upstream.status === 403
+            ? "AI 服务认证暂时失败，请稍后重试。"
+            : "AI 服务暂时不可用，请稍后重试。";
+        return json({ reply }, 502);
+      }
+      return json({ reply: result.choices?.[0]?.message?.content || "暂时没有收到有效回复。" });
     } catch (error) {
       // Keep diagnostics in Worker logs without exposing provider details or secrets to visitors.
       // This branch also lets operators distinguish upstream failures from browser/network failures.
