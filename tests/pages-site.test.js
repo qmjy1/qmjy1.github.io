@@ -24,6 +24,9 @@ test("Pages entry point loads the static adapter", async () => {
   assert.match(adapter, /requestBackend/);
   assert.match(adapter, /requestBackend\(target, target, \{ cache: "no-cache" \}, "GET"\)/);
   assert.match(adapter, /window\.setInterval/);
+  assert.match(adapter, /healthCheckPromise/);
+  assert.match(adapter, /refreshActivePageAfterRecovery/);
+  assert.match(adapter, /Promise\.allSettled\(refresh\)/);
   assert.match(html, /连接 AI 后端失败/);
   assert.doesNotMatch(html, /网络错误或后端未启动/);
   assert.doesNotThrow(() => new vm.Script(adapter), "Pages adapter must be valid JavaScript");
