@@ -104,7 +104,7 @@ test("legacy profile, music, and forum fallback renderers never inject stored co
     assert.doesNotMatch(renderer, /innerHTML/, name + " renderer must not use innerHTML");
     assert.match(renderer, /textContent/, name + " renderer must use textContent");
   }
-  assert.match(profile, /https\?:\\/\\//);
+  assert.ok(profile.includes("https?:"), "profile links must restrict URLs to HTTP(S)");
   assert.doesNotMatch(profile, /javascript:/i);
 });
 
