@@ -177,6 +177,19 @@ test("statistics count database posts and preserve static catalog counts", async
   assert.equal(stats.songs, 1);
 });
 
+test("statistics count the forum snapshot only once after its rows are migrated into D1", async () => {
+  const env = makeEnv();
+  env.DB.posts.push(
+    { content: "历史帖子", time: "历史时间" },
+    { content: "新帖子", time: "今天" }
+  );
+  const response = await worker.fetch(new Request("https://portal.example/stats/get"), env);
+  assert.equal(response.status, 200);
+  const stats = await response.json();
+  assert.equal(stats.posts, 2);
+  assert.equal(stats.database_available, true);
+});
+
 test("uploaded avatar bytes persist in D1 and are served by the avatar endpoint", async () => {
   const env = makeEnv();
   const uploaded = await worker.fetch(new Request("https://portal.example/upload_avatar", {
