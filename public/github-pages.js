@@ -202,7 +202,12 @@
     if (avatar) {
       avatar.onerror = () => { avatar.onerror = null; avatar.src = new URL("./avatar.png", document.baseURI).href; };
       const legacyAvatar = localStorage.getItem("qmjy-pages-avatar");
-      avatar.src = legacyAvatar || (API_BASE + "/avatar?v=" + Date.now());
+      // Prefer the server copy; keep the old device-local image only as an outage fallback.
+      avatar.onerror = () => {
+        avatar.onerror = null;
+        avatar.src = legacyAvatar || new URL("./avatar.png", document.baseURI).href;
+      };
+      avatar.src = API_BASE + "/avatar?v=" + Date.now();
     }
     const grid = document.getElementById("social-links");
     if (grid) {
