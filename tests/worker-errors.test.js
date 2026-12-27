@@ -47,6 +47,16 @@ test("profile and forum reads serve static recovery snapshots when D1 is unavail
   assert.deepEqual(forum, [{ content: "历史帖子", time: "历史时间" }]);
 });
 
+test("admin session verification returns 503, not an expired-session 403, when D1 is unavailable", async () => {
+  const response = await worker.fetch(new Request("https://portal.example/admin/check", {
+    headers: { "X-Admin-Token": "existing-session-token" }
+  }), { DB: brokenDb, ASSETS: assets });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.error, "管理员会话暂时无法验证，请稍后重试。");
+  assert.equal(JSON.stringify(body).includes("private database diagnostic"), false);
+});
+
 test("statistics keep their static fallback when D1 is unavailable", async () => {
   const response = await worker.fetch(new Request("https://portal.example/stats/get"), {
     DB: brokenDb,
