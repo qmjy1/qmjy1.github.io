@@ -12,7 +12,7 @@ test("health endpoint reports degraded status when D1 and R2 are not configured"
   assert.equal((await response.json()).status, "degraded");
 });
 
-test("health endpoint validates the complete schema required by live features", async () => {
+test("routine health checks use one lightweight D1 query", async () => {
   const queries = [];
   const schemaDb = {
     prepare(sql) {
@@ -24,13 +24,29 @@ test("health endpoint validates the complete schema required by live features", 
   assert.equal(response.status, 200);
   const health = await response.json();
   assert.equal(health.database, "ok");
+  assert.equal(health.schema, "not_checked");
+  assert.deepEqual(queries, ["SELECT 1 AS ok"]);
+});
+
+test("deployment health check validates the complete schema required by live features", async () => {
+  const queries = [];
+  const schemaDb = {
+    prepare(sql) {
+      queries.push(sql);
+      return { async first() { return null; } };
+    }
+  };
+  const response = await worker.fetch(new Request("https://portal.example/health?deep=1"), { DB: schemaDb });
+  assert.equal(response.status, 200);
+  const health = await response.json();
+  assert.equal(health.database, "ok");
   assert.equal(health.schema, "ok");
   for (const table of ["profile", "forum_posts", "gomoku_state", "rate_limits", "admin_sessions", "ai_owner_sessions", "site_assets", "community_music"]) {
-    assert.ok(queries.some(sql => sql.includes("FROM " + table)), "health check omitted " + table);
+    assert.ok(queries.some(sql => sql.includes("FROM " + table)), "deep health check omitted " + table);
   }
 });
 
-test("health endpoint reports degraded when a required table or column is missing", async t => {
+test("deep health endpoint reports degraded when a required table or column is missing", async t => {
   t.mock.method(console, "warn", () => {});
   const incompleteDb = {
     prepare(sql) {
@@ -42,7 +58,7 @@ test("health endpoint reports degraded when a required table or column is missin
       };
     }
   };
-  const response = await worker.fetch(new Request("https://portal.example/health"), { DB: incompleteDb });
+  const response = await worker.fetch(new Request("https://portal.example/health?deep=1"), { DB: incompleteDb });
   assert.equal(response.status, 503);
   const health = await response.json();
   assert.equal(health.status, "degraded");
