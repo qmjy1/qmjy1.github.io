@@ -16,7 +16,7 @@ const snapshots = {
     { name: "静态曲目", file: "static/track.mp3", category: "静态分类" }
   ],
   "/data/community-music.json": [
-    { name: "社区曲目", file: "community/upload.mp3", category: "社区分类" }
+    { name: "社区曲目", file: "community/one.mp3", category: "社区分类" }
   ]
 };
 
@@ -157,6 +157,44 @@ test("forum submissions persist without administrator authentication", async () 
   assert.equal(response.status, 200);
   assert.equal((await response.json()).status, "ok");
   assert.equal(env.DB.posts[0].content, "一条新帖子");
+});
+
+test("music and statistics reconcile D1 records with missing static community rows without duplicates", async () => {
+  const env = makeEnv();
+  env.DB.music.push({
+    name: "数据库曲目",
+    file: "community/shared.mp3",
+    category: "社区",
+    mime: "audio/mpeg"
+  });
+  env.ASSETS = {
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      const data = path === "/data/music.json"
+        ? [{ name: "静态曲目", file: "static/track.mp3", category: "静态" }]
+        : path === "/data/community-music.json"
+          ? [
+              { name: "数据库旧快照", file: "community/shared.mp3", category: "社区" },
+              { name: "D1写入失败后的曲目", file: "community/orphan.mp3", category: "社区" }
+            ]
+          : path === "/data/forum.json" ? [] : {};
+      return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  };
+
+  const listResponse = await worker.fetch(new Request("https://portal.example/music/list"), env);
+  assert.equal(listResponse.status, 200);
+  const tracks = await listResponse.json();
+  assert.deepEqual(tracks.map(track => track.name), [
+    "数据库曲目",
+    "D1写入失败后的曲目",
+    "静态曲目"
+  ]);
+
+  const statsResponse = await worker.fetch(new Request("https://portal.example/stats/get"), env);
+  assert.equal(statsResponse.status, 200);
+  const stats = await statsResponse.json();
+  assert.equal(stats.songs, tracks.length);
 });
 
 test("music list preserves static community uploads if the D1 query fails", async t => {
