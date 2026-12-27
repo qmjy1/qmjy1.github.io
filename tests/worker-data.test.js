@@ -271,3 +271,27 @@ test("forum persistence failures are reported as temporary service errors", asyn
   assert.equal(body.error, "论坛暂时无法发布，请稍后重试。");
   assert.equal(JSON.stringify(body).includes("private forum storage diagnostic"), false);
 });
+
+test("avatar upload returns a safe error when D1 storage is unavailable", async t => {
+  t.mock.method(console, "error", () => {});
+  const env = makeEnv();
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    if (sql.startsWith("INSERT INTO site_assets")) {
+      return {
+        bind() { return this; },
+        async run() { throw new Error("private avatar storage diagnostic"); }
+      };
+    }
+    return originalPrepare(sql);
+  };
+  const response = await worker.fetch(new Request("https://portal.example/upload_avatar", {
+    method: "POST",
+    headers: { "X-Admin-Token": "test-admin-session" },
+    body: "data:image/png;base64,AQID"
+  }), env);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.error, "头像保存失败，请稍后重试。");
+  assert.equal(JSON.stringify(body).includes("private avatar storage diagnostic"), false);
+});
