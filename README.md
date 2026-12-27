@@ -45,6 +45,8 @@
 
 管理员密码和主人模式密码也可以直接配置为 Cloudflare Worker Secrets。若 GitHub Actions 中未设置对应 Secret，部署工作流不会清除或覆盖 Cloudflare 中已有的值；若在 GitHub Actions 中设置，则每次部署时会同步到 Worker。
 
+在 GitHub 上配置的步骤：打开仓库 **Settings → Secrets and variables → Actions → New repository secret**，分别创建 `ADMIN_PASSWORD` 和 `OWNER_MODE_PASSWORD`，各自使用独立的强密码且不少于 16 个字符。保存后推送一次提交即可触发 Worker 自动同步。当前部署探测若对某项显示配置警告，代表该登录入口尚不可用：`ADMIN_PASSWORD` 影响资料与头像管理，`OWNER_MODE_PASSWORD` 影响 AI 主人模式；普通访客主页和 AI 访客模式不依赖这两项密码。
+
 不要将任何 Token、管理员密码或第三方 API 密钥写入网页源码、仓库文件或公开日志。
 
 ## 目录
@@ -52,7 +54,8 @@
 - `public/`：GitHub Pages 静态发布内容
 - `public/data/profile.json`：公开资料的恢复快照
 - `public/data/forum.json`：历史论坛帖子快照
-- `public/data/music.json`：由音乐清单构建脚本生成
+- `public/data/music.json`：静态曲库清单
+- `public/data/community-music.json`：社区上传曲库的离线恢复清单
 - `worker/`：Cloudflare Worker API
 - `migrations/`：D1 数据库迁移
 - `tests/`：Pages 与 Worker 回归测试
