@@ -43,7 +43,7 @@ async function createAdapter(nativeFetch, { localStorageValues = {} } = {}) {
   const context = {
     window, document,
     location: { href: "https://qmjy1.github.io/", origin: "https://qmjy1.github.io" },
-    localStorage: storage(),
+    localStorage: storage(localStorageValues),
     sessionStorage: storage(),
     URL, URLSearchParams, Request, Response, AbortController,
     setTimeout, clearTimeout, Date, console, currentPlaylist: [], currentSongIndex: -1
