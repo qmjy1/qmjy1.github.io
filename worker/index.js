@@ -400,19 +400,40 @@ async function handle(request, env) {
       const duplicate = await env.DB.prepare("SELECT id FROM community_music WHERE sha256=?").bind(hash).first();
       if (duplicate) return bad("这首音乐已经存在，无需重复上传。", 409);
       const category = safeName(url.searchParams.get("category") || "未分类").slice(0, 40) || "未分类";
-      const id = crypto.randomUUID();
-      const file = "community/" + id + "." + ext;
+      // Content-addressed paths make a retry idempotent if the GitHub commit
+      // succeeded but the subsequent D1 insert failed.
+      const file = "community/" + hash + "." + ext;
       let binary = "";
       for (let offset = 0; offset < bytes.length; offset += 0x8000) {
         binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
       }
-      const githubResponse = await fetch("https://api.github.com/repos/qmjy1/qmjy1.github.io/contents/public/music/" + file, {
+      const githubUrl = "https://api.github.com/repos/qmjy1/qmjy1.github.io/contents/public/music/" + file;
+      const githubHeaders = {
+        "Authorization": "Bearer " + env.GITHUB_TOKEN,
+        "Accept": "application/vnd.github+json",
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "qmjy-portal-music-uploader"
+      };
+      const githubResponse = await fetch(githubUrl, {
         method: "PUT",
-        headers: { "Authorization": "Bearer " + env.GITHUB_TOKEN, "Accept": "application/vnd.github+json", "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "qmjy-portal-music-uploader" },
+        headers: githubHeaders,
         body: JSON.stringify({ message: "Add community music: " + rawName, content: btoa(binary), branch: "main" }),
         signal: AbortSignal.timeout(25000)
       });
-      if (!githubResponse.ok) return json({ error: "音乐文件保存失败，请稍后重试。" }, 502);
+      let fileSaved = githubResponse.ok;
+      if (githubResponse.status === 422) {
+        // A previous attempt may already have committed the same content.
+        const existingResponse = await fetch(githubUrl, {
+          headers: githubHeaders,
+          signal: AbortSignal.timeout(10000)
+        });
+        if (existingResponse.ok) {
+          const existing = await existingResponse.json().catch(() => null);
+          fileSaved = Number(existing?.size) === bytes.byteLength;
+        }
+      }
+      if (!fileSaved) return json({ error: "音乐文件保存失败，请稍后重试。" }, 502);
       const displayName = rawName.slice(0, Math.max(1, rawName.length - ext.length - 1));
       await env.DB.prepare("INSERT INTO community_music(name,file,category,mime,sha256) VALUES(?,?,?,?,?)")
         .bind(displayName, file, category, mimeTypes[ext], hash).run();
