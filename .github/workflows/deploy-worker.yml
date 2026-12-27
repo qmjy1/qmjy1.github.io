@@ -97,7 +97,7 @@ jobs:
           base="https://qmjy-portal.qmjy.workers.dev"
           mkdir -p build/worker-smoke
           for attempt in {1..10}; do
-            if curl -fsS "$base/health" -o build/worker-smoke/health.json; then break; fi
+            if curl -fsS "$base/health?deep=1" -o build/worker-smoke/health.json; then break; fi
             sleep 3
           done
           node -e 'const h=require("./build/worker-smoke/health.json"); if(h.status!=="ok" || h.database!=="ok" || h.schema!=="ok") throw new Error("Worker health, D1 binding, or schema check failed: "+JSON.stringify(h));'
