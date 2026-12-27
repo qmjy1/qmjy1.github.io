@@ -1,52 +1,62 @@
 # 芊茗静语的专属空间
 
-个人主页现以 **GitHub Pages + GitHub Actions** 作为唯一网站托管与发布平台，不再部署 Cloudflare Worker，也不需要独立服务器。
+个人网站采用 **GitHub Pages + Cloudflare Workers + D1** 架构。GitHub Pages 提供前端静态页面；Cloudflare Worker 提供在线 API；D1 保存需要跨设备同步的数据。Worker 是按请求运行的无服务器服务，不需要常驻进程。
 
 ## 访问地址
 
-目标正式地址：**https://qmjy592.github.io/**
+- 网站：<https://qmjy1.github.io/>
+- API：<https://qmjy-portal.qmjy.workers.dev>
+- 健康检查：<https://qmjy-portal.qmjy.workers.dev/health>
 
-GitHub Pages 的个人站点根地址要求仓库名称为 `qmjy592.github.io`。本次迁移 PR 合并后，需要在仓库 **Settings → General → Repository name** 将仓库改名为 `qmjy592.github.io`。之后在 **Settings → Pages** 确认发布来源为 **GitHub Actions**。GitHub 通常会为旧仓库地址保留跳转。
+## 服务职责
 
-## 自动发布
-
-- 发布目录：`public/`
-- 推送到 `main` 后，GitHub Actions 自动构建并部署 Pages。
-- Pull Request 先运行 Portal Validation；测试通过后自动合并。
-- 音乐清单由 `tools/build-music-manifest.mjs` 自动扫描 `public/music/` 生成。
-
-## 功能边界
-
-| 功能 | 静态站点行为 |
+| 部分 | 用途 |
 | --- | --- |
-| 个人主页、媒体账号、个人经历、原有 UI | 保留 |
-| 毛玻璃、夜间模式、桌面布局与显示设置 | 保留 |
-| 音乐盒 | 播放仓库中的静态音乐文件 |
-| 扫雷、离线双人五子棋、人机五子棋 | 保留 |
-| 论坛历史帖子 | 保留；新帖子通过 GitHub Issues 提交并读取 |
-| 资料与头像编辑 | 只保存在当前浏览器，不会自动同步给其他访客 |
-| 云端 AI、实时联机五子棋、在线状态 | 停用；Pages 不提供常驻后端 |
-| 音乐上传 | 将文件提交到 `public/music/`，合并后自动更新曲库 |
+| GitHub Pages（`public/`） | 个人主页、样式、脚本、静态资料、头像、音乐文件和历史论坛快照 |
+| Cloudflare Worker（`worker/`） | 资料同步、头像上传、论坛 API、音乐上传与读取、AI、在线五子棋 |
+| Cloudflare D1 | 资料、论坛、会话、限流及在线游戏状态 |
+| GitHub Actions | 测试、部署 Pages、执行 D1 migrations 并部署 Worker |
 
-## 更新公开内容
+## 功能与数据持久化
 
-网页内编辑资料与头像只会写入当前设备的浏览器存储。要更新所有访客看到的公开内容，需要在 GitHub 编辑并提交：
+- 个人资料、媒体账号和头像：通过 Worker 写入 D1 或 Worker 关联的存储；前端保留静态头像和资料作为回退。
+- 论坛：读取 D1 新帖子并与 `public/data/forum.json` 历史快照合并。
+- 音乐盒：曲库清单由 `tools/build-music-manifest.mjs` 扫描 `public/music/` 生成；在线上传使用 Worker 与 GitHub 存储令牌。
+- AI：Worker 调用 DeepSeek API。需要在 GitHub Actions Secrets 配置 `DEEPSEEK_API_KEY`。
+- 在线五子棋：通过 Worker API 保存游戏状态；离线小游戏不依赖后端。
+- 静态回退：Worker 暂时不可达时，主页、静态资料、历史论坛快照和仓库内音乐仍应可浏览；资料同步、上传、AI 和在线联机等在线功能需要 Worker 恢复。
 
-- `public/data/profile.json`：公开个人资料与媒体账号
-- `public/avatar.png`：公开头像
-- `public/music/`：音乐文件
+## 自动部署
 
-论坛新帖使用 GitHub Issues，访客需要登录 GitHub。公开仓库 Issues 会显示在论坛页面；若 GitHub API 不可访问或触及速率限制，页面会继续显示历史帖子。
+推送到 `main` 后：
+
+1. `Deploy GitHub Pages` 验证前端与静态资源并部署 `public/`。
+2. `Deploy Cloudflare Worker` 应用 D1 migrations、部署 Worker 与静态资源、同步必要密钥，并执行健康检查和 API smoke tests。
+
+需要配置的 GitHub Actions Secrets：
+
+- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
+- `DEEPSEEK_API_KEY`
+- `MUSIC_GITHUB_TOKEN`
+
+不要将任何 Token、管理员密码或第三方 API 密钥写入网页源码、仓库文件或公开日志。
 
 ## 目录
 
-- `public/`：GitHub Pages 发布内容
-- `public/data/`：公开资料、论坛历史数据和音乐清单
-- `worker/`、`migrations/`、`wrangler.toml`：旧后端源码与迁移记录，仅供历史参考，不再自动部署
-- `tests/`：旧后端回归与 Pages 测试
+- `public/`：GitHub Pages 静态发布内容
+- `public/data/profile.json`：公开资料的恢复快照
+- `public/data/forum.json`：历史论坛帖子快照
+- `public/data/music.json`：由音乐清单构建脚本生成
+- `worker/`：Cloudflare Worker API
+- `migrations/`：D1 数据库迁移
+- `tests/`：Pages 与 Worker 回归测试
+- `.github/workflows/`：自动测试与部署流程
 
-## 安全说明
+## 故障排查
 
-旧版本 Python 服务曾在源码中硬编码第三方 AI API 密钥。当前源码会从环境变量读取密钥，但 Git 历史仍可能保留旧值。必须在相应服务商控制台撤销旧密钥并重新生成；删除当前文件中的密钥不能让历史提交中的密钥失效。
-
-不要将 GitHub Token、管理员密码或第三方 API 密钥写入网页、仓库文件或工作流日志。
+- 先打开健康检查地址，确认返回 `status: ok` 且 `database: ok`。
+- 若健康检查正常但 AI 不可用，检查 `DEEPSEEK_API_KEY`、DeepSeek 上游状态及 Worker 日志。
+- 若健康检查失败，检查 Cloudflare Worker 部署记录、D1 绑定与 Cloudflare 状态。
+- 前端对只读 API 设置超时并有限重试；写入请求不会自动重放，避免重复提交。
+- 前端定期检查 Worker 状态，并在在线服务恢复后自动清除离线提示。
