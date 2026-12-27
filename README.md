@@ -51,7 +51,8 @@
 
 ## 目录
 
-- `public/`：GitHub Pages 静态发布内容
+- `public/`：GitHub Pages 静态发布内容，也是当前网站实际部署的目录；页面入口为 `public/index.html`，后端适配器为 `public/github-pages.js`。
+- 仓库根目录的 `index.html` 和 `my_ultimate_portal.py` 属于旧版本地服务遗留文件，不参与当前 Pages/Worker 部署；修改线上网站时以 `public/` 和 `worker/` 为准。
 - `public/data/profile.json`：公开资料的恢复快照
 - `public/data/forum.json`：历史论坛帖子快照
 - `public/data/music.json`：静态曲库清单
