@@ -42,6 +42,11 @@ test("AI difficulty selector contains four levels", () => {
   }
 });
 
+test("admin session is preserved when the backend is temporarily unreachable", () => {
+  assert.match(html, /现有登录会话已保留/);
+  assert.match(html, /if \(check\.status !== 403\)/);
+});
+
 test("site settings expose desktop layout, appearance, persistence, and reset controls", () => {
   for (const id of ["settings-drawer", "setting-resolution", "setting-scale", "setting-glass-opacity", "setting-reduced-motion", "theme-toggle-btn"]) {
     assert.ok(html.includes(`id="${id}"`), `expected settings control ${id}`);
