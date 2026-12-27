@@ -38,7 +38,7 @@
 
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
-- `DEEPSEEK_API_KEY`
+- `DEEPSEEK_API_KEY`（可放在 GitHub Actions Secrets 自动同步；也可直接配置在 Cloudflare Worker Secrets。两处都未配置时，AI 功能不可用。）
 - `MUSIC_GITHUB_TOKEN`
 - `ADMIN_PASSWORD`（可选；管理员密码，至少 16 个字符）
 - `OWNER_MODE_PASSWORD`（可选；主人模式密码，至少 16 个字符）
