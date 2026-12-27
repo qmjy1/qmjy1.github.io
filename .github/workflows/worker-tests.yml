@@ -37,4 +37,4 @@ jobs:
       - name: Build music manifest
         run: node tools/build-music-manifest.mjs
       - name: Run regression and Pages tests
-        run: node --experimental-default-type=module --test tests/worker.test.js tests/worker-errors.test.js tests/worker-gomoku.test.js tests/gomoku-ui.test.js tests/pages-site.test.js
+        run: node --experimental-default-type=module --test tests/worker.test.js tests/worker-errors.test.js tests/worker-gomoku.test.js tests/gomoku-ui.test.js tests/pages-site.test.js tests/pages-adapter.test.js
