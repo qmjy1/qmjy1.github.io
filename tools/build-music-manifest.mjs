@@ -31,8 +31,12 @@ async function walk(directory) {
   const files = [];
   for (const entry of entries) {
     const absolute = path.join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await walk(absolute));
-    else if (entry.isFile() && extensions.has(path.extname(entry.name).toLowerCase())) {
+    if (entry.isDirectory()) {
+      // Community uploads are listed from D1 by the Worker; do not duplicate them
+      // in the generated static catalog after the next deployment.
+      if (directory === musicRoot && entry.name === "community") continue;
+      files.push(...await walk(absolute));
+    } else if (entry.isFile() && extensions.has(path.extname(entry.name).toLowerCase())) {
       const relative = path.relative(musicRoot, absolute).split(path.sep).join("/");
       files.push({
         name: path.basename(entry.name, path.extname(entry.name)),
