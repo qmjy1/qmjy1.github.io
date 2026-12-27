@@ -44,14 +44,17 @@ test("Worker excludes the single oversized audio asset without deleting the Page
   await read("public/" + htmlAudio);
 });
 
-test("music manifest points to included static audio files and excludes D1-managed community uploads", async () => {
+test("music manifests separate static and community tracks while keeping every audio file on Pages", async () => {
   const tracks = JSON.parse(await read("public/data/music.json"));
+  const community = JSON.parse(await read("public/data/community-music.json"));
   const builder = await read("tools/build-music-manifest.mjs");
   assert.ok(Array.isArray(tracks));
   assert.ok(tracks.length > 0);
+  assert.ok(Array.isArray(community));
   assert.ok(!tracks.some(track => String(track.file || "").startsWith("community/")));
-  assert.match(builder, /directory === musicRoot && entry.name === "community"\) continue/);
-  for (const track of tracks) {
+  assert.ok(community.every(track => String(track.file || "").startsWith("community/")));
+  assert.match(builder, /community-music\.json/);
+  for (const track of [...tracks, ...community]) {
     assert.ok(typeof track.name === "string" && track.name.length > 0);
     assert.ok(typeof track.file === "string" && !track.file.startsWith("/") && !track.file.includes(".."));
     await read("public/music/" + track.file);
