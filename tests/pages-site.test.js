@@ -69,7 +69,8 @@ test("Worker merges migrated forum rows with the static snapshot without duplica
 test("Worker statistics use the same deduplicated forum count as the forum API", async () => {
   const worker = await read("worker/index.js");
   assert.match(worker, /const tracks = await readStaticJson\(env, "\/data\/music\.json", \[\]\);/);
-  assert.match(worker, /posts = mergeForumPosts\(results, snapshot\)\.length/);
+  assert.match(worker, /posts = mergeForumPosts\(forumRows\.results, snapshot\)\.length/);
+  assert.match(worker, /songs \+= Array\.isArray\(musicRows\.results\) \? musicRows\.results\.length : 0/);
   assert.match(worker, /database_available: databaseAvailable/);
   assert.doesNotMatch(worker, /databasePosts \+ snapshotPosts/);
 });
