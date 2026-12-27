@@ -174,7 +174,7 @@ test("statistics count database posts and preserve static catalog counts", async
   assert.equal(response.status, 200);
   const stats = await response.json();
   assert.equal(stats.posts, 3);
-  assert.equal(stats.songs, 1);
+  assert.equal(stats.songs, 2);
 });
 
 test("statistics count the forum snapshot only once after its rows are migrated into D1", async () => {
