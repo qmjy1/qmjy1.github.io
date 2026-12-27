@@ -37,6 +37,9 @@ class PortalStatement {
   }
   async all() {
     if (this.sql.includes("FROM forum_posts ORDER BY")) return { results: this.db.posts.slice() };
+    if (this.sql.startsWith("SELECT file FROM community_music")) {
+      return { results: this.db.music.map(track => ({ file: track.file })) };
+    }
     if (this.sql.includes("FROM community_music")) return { results: this.db.music.slice() };
     return { results: [] };
   }
