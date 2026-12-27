@@ -1575,11 +1575,11 @@ function switchPage(pageId) {
     let pingUrl = '/stats/get';
     if (pageId === 'home') pingUrl = '/profile/get';
     else if (pageId === 'forum') pingUrl = '/forum/get';
-    else if (pageId === 'ai') pingUrl = '/chat';
+    else if (pageId === 'ai') pingUrl = '/ai/start';
     else if (pageId === 'music') pingUrl = '/music/list';
     else if (pageId === 'games') pingUrl = '/api/state';
     else if (pageId === 'accounts') pingUrl = '/profile/get';
-    fetch(pingUrl + '?t=' + Date.now() + '&from=' + pageId).catch(e => {}); document.querySelectorAll('.page').forEach(e => e.classList.remove('active')); document.querySelectorAll('.nav-bar button').forEach(e => e.classList.remove('active')); document.getElementById(pageId).classList.add('active'); document.getElementById('nav-' + pageId).classList.add('active'); currentPage = pageId; setTimeout(() => moveNavSlider(pageId), 10); if (pageId === 'music') loadMusicList(); if (pageId === 'forum') loadPosts();  if (pageId === 'ai') updateAiModeUI(); if (pageId === 'games') { if (gomokuMode === 'online') { if (!gomokuJoined) joinGomoku(); else if (!gomokuTimer) { gomokuTimer = setInterval(fetchGomokuState, 1000); fetchGomokuState(); } } else { resizeGomokuCanvas(); } } else { if (typeof gomokuTimer !== 'undefined' && gomokuTimer) { clearInterval(gomokuTimer); gomokuTimer = null; } } }
+    fetch(pingUrl + '?t=' + Date.now() + '&from=' + pageId, pageId === 'ai' ? { method: 'POST' } : {}).catch(e => {}); document.querySelectorAll('.page').forEach(e => e.classList.remove('active')); document.querySelectorAll('.nav-bar button').forEach(e => e.classList.remove('active')); document.getElementById(pageId).classList.add('active'); document.getElementById('nav-' + pageId).classList.add('active'); currentPage = pageId; setTimeout(() => moveNavSlider(pageId), 10); if (pageId === 'music') loadMusicList(); if (pageId === 'forum') loadPosts();  if (pageId === 'ai') updateAiModeUI(); if (pageId === 'games') { if (gomokuMode === 'online') { if (!gomokuJoined) joinGomoku(); else if (!gomokuTimer) { gomokuTimer = setInterval(fetchGomokuState, 1000); fetchGomokuState(); } } else { resizeGomokuCanvas(); } } else { if (typeof gomokuTimer !== 'undefined' && gomokuTimer) { clearInterval(gomokuTimer); gomokuTimer = null; } } }
 function toggleDarkMode() {
  document.body.classList.toggle('dark');
  const dark=document.body.classList.contains('dark');
