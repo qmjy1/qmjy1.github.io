@@ -278,7 +278,9 @@ async function handle(request, env) {
   if (method === "GET" && path === "/stats/get") {
     const snapshot = await readStaticJson(env, "/data/forum.json", []);
     const tracks = await readStaticJson(env, "/data/music.json", []);
-    let songs = Array.isArray(tracks) ? tracks.length : 0;
+    const communitySnapshot = await readStaticJson(env, "/data/community-music.json", []);
+    let songs = (Array.isArray(tracks) ? tracks.length : 0) +
+      (Array.isArray(communitySnapshot) ? communitySnapshot.length : 0);
     let posts = Array.isArray(snapshot) ? Math.min(snapshot.length, 100) : 0;
     let databaseAvailable = true;
     try {
@@ -287,7 +289,8 @@ async function handle(request, env) {
         env.DB.prepare("SELECT id FROM community_music ORDER BY id DESC LIMIT 200").all()
       ]);
       posts = mergeForumPosts(forumRows.results, snapshot).length;
-      songs += Array.isArray(musicRows.results) ? musicRows.results.length : 0;
+      songs = (Array.isArray(tracks) ? tracks.length : 0) +
+        (Array.isArray(musicRows.results) ? musicRows.results.length : 0);
     } catch (error) {
       databaseAvailable = false;
       console.warn("[qmjy-stats] D1 unavailable; returning static forum and music counts:", error?.name || "Error");
@@ -326,10 +329,17 @@ async function handle(request, env) {
   }
   if (method === "GET" && path === "/music/list") {
     const snapshot = await readStaticJson(env, "/data/music.json", []);
+    const communitySnapshot = await readStaticJson(env, "/data/community-music.json", []);
     try {
       const { results } = await env.DB.prepare("SELECT name, file, category, mime, created_at FROM community_music ORDER BY id DESC LIMIT 200").all();
       return json([...(Array.isArray(results) ? results : []), ...(Array.isArray(snapshot) ? snapshot : [])]);
-    } catch { return json(Array.isArray(snapshot) ? snapshot : []); }
+    } catch (error) {
+      console.warn("[qmjy-music] D1 unavailable; returning static community and catalog manifests:", error?.name || "Error");
+      return json([
+        ...(Array.isArray(communitySnapshot) ? communitySnapshot : []),
+        ...(Array.isArray(snapshot) ? snapshot : [])
+      ]);
+    }
   }
   if (method === "GET" && path.startsWith("/music/file/")) {
     let decoded;
