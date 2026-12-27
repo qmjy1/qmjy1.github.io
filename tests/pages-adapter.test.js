@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const adapterUrl = new URL("../public/github-pages.js", import.meta.url);
 
-async function createAdapter(nativeFetch) {
+async function createAdapter(nativeFetch, { localStorageValues = {} } = {}) {
   const documentListeners = {};
   const windowListeners = {};
   const elements = {};
@@ -35,10 +35,10 @@ async function createAdapter(nativeFetch) {
     getElementById(id) { return elements[id] || null; },
     createElement(tagName) { return makeNode(tagName); }
   };
-  const storage = () => ({
-    getItem() { return null; },
-    setItem() {},
-    removeItem() {}
+  const storage = (values = {}) => ({
+    getItem(key) { return Object.hasOwn(values, key) ? values[key] : null; },
+    setItem(key, value) { values[key] = String(value); },
+    removeItem(key) { delete values[key]; }
   });
   const context = {
     window, document,
@@ -52,6 +52,24 @@ async function createAdapter(nativeFetch) {
   new vm.Script(source, { filename: "github-pages.js" }).runInNewContext(context);
   return { window, documentListeners, windowListeners, elements };
 }
+
+test("fresh Worker profile data overrides a stale browser-local snapshot", async () => {
+  const { window, elements } = await createAdapter(async input => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url === "https://qmjy1.github.io/data/profile.json") {
+      return new Response(JSON.stringify({ nickname: "静态昵称" }), { status: 200 });
+    }
+    if (url === "https://qmjy-portal.qmjy.workers.dev/profile/get") {
+      return new Response(JSON.stringify({ nickname: "服务器最新昵称" }), { status: 200 });
+    }
+    throw new Error("Unexpected request: " + url);
+  }, {
+    localStorageValues: { "qmjy-pages-profile": JSON.stringify({ nickname: "旧本地昵称" }) }
+  });
+  elements["p-name"] = { textContent: "" };
+  await window.loadProfile();
+  assert.equal(elements["p-name"].textContent, "服务器最新昵称");
+});
 
 test("Pages adapter retries a transient read failure once and reaches the Worker", async () => {
   const calls = [];
