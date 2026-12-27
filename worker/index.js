@@ -515,7 +515,18 @@ function addCors(request, response) {
 }
 export default {
   async fetch(request, env, ctx) {
-    const response = await handle(request, env, ctx);
-    return addCors(request, response);
+    try {
+      const response = await handle(request, env, ctx);
+      return addCors(request, response);
+    } catch (error) {
+      const method = request.method;
+      const path = new URL(request.url).pathname;
+      // Keep implementation details and secrets out of public error responses.
+      console.error("[qmjy-worker] unhandled route failure:", method, path, error?.name || "Error");
+      return addCors(request, json({
+        error: "服务暂时不可用，请稍后重试。",
+        code: "internal_error"
+      }, 503));
+    }
   }
 };
