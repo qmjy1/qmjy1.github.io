@@ -130,3 +130,27 @@ test("static music uses Pages URLs during Worker outages while community uploads
   assert.equal(communityDownload.href, "https://qmjy-portal.qmjy.workers.dev/music/file/community/track.mp3");
   assert.equal(elements["stat-songs"].textContent, "2");
 });
+
+test("homepage statistics use static forum and music counts when the Worker is offline", async () => {
+  const calls = [];
+  const { window } = await createAdapter(async input => {
+    const url = String(input instanceof Request ? input.url : input);
+    calls.push(url);
+    if (url === "https://qmjy-portal.qmjy.workers.dev/stats/get") {
+      return new Response(JSON.stringify({ error: "offline" }), { status: 503 });
+    }
+    if (url === "https://qmjy1.github.io/data/forum.json") {
+      return new Response(JSON.stringify([{ content: "a" }, { content: "b" }, { content: "c" }]), { status: 200 });
+    }
+    if (url === "https://qmjy1.github.io/data/music.json") {
+      return new Response(JSON.stringify([{ name: "one" }, { name: "two" }]), { status: 200 });
+    }
+    throw new Error("Unexpected request: " + url);
+  });
+  const response = await window.fetch("/stats/get?t=offline");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    days: 0, posts: 3, songs: 2, database_available: false
+  });
+  assert.equal(calls.filter(url => url === "https://qmjy-portal.qmjy.workers.dev/stats/get").length, 2);
+});
