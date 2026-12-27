@@ -26,6 +26,16 @@
           await new Promise(resolve => setTimeout(resolve, 300));
           continue;
         }
+        const contentType = response.headers.get("content-type") || "";
+        if (response.body && /application\/json/i.test(contentType)) {
+          // Keep the abort timer alive until the JSON body is fully received, not just headers.
+          const body = await response.clone().arrayBuffer();
+          return new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers
+          });
+        }
         return response;
       } catch (error) {
         lastError = error;
