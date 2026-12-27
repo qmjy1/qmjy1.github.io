@@ -55,3 +55,32 @@ test("AI chat distinguishes upstream timeouts from generic provider failures", a
   assert.equal(response.status, 502);
   assert.equal((await response.json()).reply, "AI 服务响应超时，请稍后重试。");
 });
+
+test("AI chat distinguishes D1 preparation failures from provider outages", async t => {
+  t.mock.method(console, "error", () => {});
+  const brokenDb = {
+    prepare() {
+      return {
+        bind() { return this; },
+        async run() { throw new Error("private D1 diagnostic"); },
+        async first() { throw new Error("private D1 diagnostic"); }
+      };
+    }
+  };
+  const response = await worker.fetch(makeRequest("你好"), {
+    DB: brokenDb,
+    DEEPSEEK_API_KEY: "test-only-secret"
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).reply, "AI 服务暂时无法处理请求，请稍后重试。");
+});
+
+test("AI chat returns a client error for malformed JSON instead of misreporting an upstream outage", async () => {
+  const response = await worker.fetch(new Request("https://portal.example/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{invalid"
+  }), env());
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).reply, "请求格式无效。");
+});
