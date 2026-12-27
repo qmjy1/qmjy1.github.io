@@ -486,9 +486,13 @@
     healthCheckPromise = (async () => {
       try {
         const response = await requestBackend(API_BASE + "/health", API_BASE + "/health", { cache: "no-store" }, "GET");
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        const health = await response.json();
-        if (health.status !== "ok" || health.database !== "ok") throw new Error("Worker/D1 health check failed");
+        const health = await response.json().catch(() => ({}));
+        if (!response.ok || health.status !== "ok" || health.database !== "ok") {
+          const reason = health.database && health.database !== "ok"
+            ? "数据库连接异常"
+            : "在线后端健康检查失败";
+          throw new Error(reason + (response.status ? "（HTTP " + response.status + "）" : ""));
+        }
         const recovered = backendWasOnline === false;
         backendWasOnline = true;
         const notice = document.getElementById("qmjy-backend-notice");
@@ -511,7 +515,10 @@
           notice.style.cssText = "position:fixed;top:8px;right:8px;z-index:10001;max-width:82vw;padding:7px 11px;border-radius:14px;background:rgba(40,40,50,.88);color:#fff;font:12px/1.4 system-ui;box-shadow:0 3px 12px rgba(0,0,0,.18)";
           document.body.appendChild(notice);
         }
-        notice.textContent = "在线功能暂不可用，静态内容仍可浏览";
+        const reason = error instanceof TypeError
+          ? "无法连接在线后端"
+          : (error?.message || "在线服务暂时不可用");
+        notice.textContent = reason + "；静态内容仍可浏览";
         console.warn("qmjy backend health check failed:", error);
         return false;
       } finally {
