@@ -152,5 +152,5 @@ test("homepage statistics use static forum and music counts when the Worker is o
   assert.deepEqual(await response.json(), {
     days: 0, posts: 3, songs: 2, database_available: false
   });
-  assert.equal(calls.filter(url => url === "https://qmjy-portal.qmjy.workers.dev/stats/get").length, 2);
+  assert.equal(calls.filter(url => url.startsWith("https://qmjy-portal.qmjy.workers.dev/stats/get")).length, 2);
 });
