@@ -170,6 +170,7 @@ test("music list combines community uploads and the static catalog", async () =>
 test("statistics count database posts and preserve static catalog counts", async () => {
   const env = makeEnv();
   env.DB.posts.push({ content: "第一条", time: "今天" }, { content: "第二条", time: "今天" });
+  env.DB.music.push({ name: "社区曲目", file: "community/one.mp3", category: "社区", mime: "audio/mpeg" });
   const response = await worker.fetch(new Request("https://portal.example/stats/get"), env);
   assert.equal(response.status, 200);
   const stats = await response.json();
