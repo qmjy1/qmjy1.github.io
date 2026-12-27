@@ -4,7 +4,8 @@
   const API_BASE = "https://qmjy-portal.qmjy.workers.dev";
   const API = "https://api.github.com/repos/" + REPO;
   const nativeFetch = window.fetch.bind(window);
-  const API_TIMEOUT_MS = 30000;
+  const API_TIMEOUT_MS = 12000;
+  const API_WRITE_TIMEOUT_MS = 30000;
   let profileCache, forumCache, musicCache;
 
   // Bound backend requests so a stalled connection cannot leave the UI hanging.
@@ -15,7 +16,8 @@
     let lastError;
     for (let attempt = 0; attempt < attempts; attempt++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+      const timeoutMs = safeRead ? API_TIMEOUT_MS : API_WRITE_TIMEOUT_MS;
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const request = input instanceof Request ? new Request(target, input) : target;
         const response = await nativeFetch(request, { ...init, mode: "cors", signal: controller.signal });
