@@ -1751,7 +1751,40 @@ async function sendChat() {
 }
 function togglePlayerCollapse() { const bar = document.getElementById('player-bar'); bar.classList.toggle('collapsed'); document.getElementById('toggle-collapse-btn').innerText = bar.classList.contains('collapsed') ? '➕' : '➖'; }
 function togglePlaylist() { const m = document.getElementById('playlist-modal'); m.classList.toggle('show'); if (m.classList.contains('show')) renderPlaylist(); }
-function renderPlaylist() { const c = document.getElementById('playlist-content'); if (!currentPlaylist.length) { c.innerHTML = '<p style="text-align:center; color:var(--muted); padding:20px;">暂无音乐</p>'; return; } c.innerHTML = currentPlaylist.map((s, i) => `<div class="playlist-item ${i === currentSongIndex ? 'active' : ''}" onclick="playMusicByIndex(${i}); togglePlaylist();"><div style="display:flex;align-items:center;gap:10px;"><span class="p-index">${i+1}</span><span class="p-title">${s.name}</span></div><span style="color:var(--accent);">▶</span></div>`).join(''); }
+function renderPlaylist() {
+    const container = document.getElementById('playlist-content');
+    if (!container) return;
+    container.replaceChildren();
+    if (!Array.isArray(currentPlaylist) || !currentPlaylist.length) {
+        const empty = document.createElement('p');
+        empty.style.cssText = 'text-align:center; color:var(--muted); padding:20px;';
+        empty.textContent = '暂无音乐';
+        container.appendChild(empty);
+        return;
+    }
+    currentPlaylist.forEach((track, index) => {
+        const item = document.createElement('div');
+        item.className = 'playlist-item' + (index === currentSongIndex ? ' active' : '');
+        const left = document.createElement('div');
+        left.style.cssText = 'display:flex;align-items:center;gap:10px;';
+        const number = document.createElement('span');
+        number.className = 'p-index';
+        number.textContent = String(index + 1);
+        const title = document.createElement('span');
+        title.className = 'p-title';
+        title.textContent = String(track?.name || '未命名音乐');
+        left.append(number, title);
+        const play = document.createElement('span');
+        play.style.color = 'var(--accent)';
+        play.textContent = '▶';
+        item.append(left, play);
+        item.addEventListener('click', () => {
+            playMusicByIndex(index);
+            togglePlaylist();
+        });
+        container.appendChild(item);
+    });
+}
 function playMusicByIndex(i) { if (i < 0 || i >= currentPlaylist.length) return; currentSongIndex = i; const s = currentPlaylist[i], a = document.getElementById('global-audio'); a.pause(); a.src = '/music/file/' + encodeURIComponent(s.file); a.load(); document.getElementById('player-song-name').innerText = s.name; document.getElementById('play-btn').innerText = '⏸'; const bar = document.getElementById('player-bar'); bar.classList.remove('hidden'); bar.classList.remove('collapsed'); document.getElementById('toggle-collapse-btn').innerText = '➖'; a.play().catch(e => console.log(e)); if (document.getElementById('playlist-modal').classList.contains('show')) renderPlaylist(); }
 function handleSongEnd() { if (playMode === 'single-loop') { const a = document.getElementById('global-audio'); a.currentTime = 0; a.play(); } else if (playMode === 'list-loop') { let i = currentSongIndex + 1; if (i >= currentPlaylist.length) i = 0; playMusicByIndex(i); } else { let i = currentSongIndex + 1; if (i < currentPlaylist.length) playMusicByIndex(i); else { document.getElementById('play-btn').innerText = '▶'; currentSongIndex = -1; } } }
 function togglePlay() { const a = document.getElementById('global-audio'); if (a.paused) { a.play(); document.getElementById('play-btn').innerText = '⏸'; } else { a.pause(); document.getElementById('play-btn').innerText = '▶'; } }
