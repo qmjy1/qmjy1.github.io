@@ -33,7 +33,7 @@ jobs:
           test -f public/.nojekyll
           test -f public/data/profile.json
           test -f public/data/forum.json
-          node --experimental-default-type=module --test tests/pages-site.test.js
+          node --experimental-default-type=module --test tests/worker.test.js tests/worker-errors.test.js tests/worker-ai.test.js tests/worker-data.test.js tests/worker-gomoku.test.js tests/gomoku-ui.test.js tests/pages-site.test.js tests/pages-adapter.test.js
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
