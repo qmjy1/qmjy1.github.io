@@ -349,7 +349,13 @@ async function handle(request, env) {
       const result = await upstream.json();
       if (!upstream.ok) return json({ reply: "AI 服务暂时不可用。" }, 502);
       return json({ reply: result.choices?.[0]?.message?.content || "暂时没有收到回复。" });
-    } catch { return json({ reply: "AI 请求失败，请稍后重试。" }, 502); }
+    } catch (error) {
+      // Keep diagnostics in Worker logs without exposing provider details or secrets to visitors.
+      console.error("[qmjy-ai] upstream request failed:", error?.name || "Error");
+      return json({ reply: error?.name === "TimeoutError" || error?.name === "AbortError"
+        ? "AI 服务响应超时，请稍后重试。"
+        : "AI 请求失败，请稍后重试。" }, 502);
+    }
   }
   if (path === "/api/join" && method === "POST") {
     try {
