@@ -41,7 +41,8 @@
   });
   async function readJson(path, fallback) {
     try {
-      const response = await nativeFetch(new URL(path, document.baseURI), { cache: "no-cache" });
+      const target = new URL(path, document.baseURI).href;
+      const response = await requestBackend(target, target, { cache: "no-cache" }, "GET");
       if (!response.ok) throw new Error("HTTP " + response.status);
       return await response.json();
     } catch (_) { return fallback; }
