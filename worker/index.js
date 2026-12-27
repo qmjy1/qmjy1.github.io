@@ -304,7 +304,7 @@ async function handle(request, env) {
     try {
       const [forumRows, musicRows] = await Promise.all([
         env.DB.prepare("SELECT content, COALESCE(legacy_time, strftime('%m月%d日 %H:%M', created_at)) AS time FROM forum_posts ORDER BY id DESC LIMIT 100").all(),
-        env.DB.prepare("SELECT id FROM community_music ORDER BY id DESC LIMIT 200").all()
+        env.DB.prepare("SELECT file FROM community_music ORDER BY id DESC LIMIT 200").all()
       ]);
       posts = mergeForumPosts(forumRows.results, snapshot).length;
       songs = mergeMusicTracks(musicRows.results, communitySnapshot, tracks).length;
