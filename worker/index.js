@@ -376,6 +376,7 @@ async function handle(request, env) {
     : json({ status: "unavailable", message: "AI 服务尚未配置。" }, 503);
   if (method === "POST" && path === "/chat") {
     if (!env.DEEPSEEK_API_KEY) return json({ reply: "AI 服务尚未配置，请稍后再试。" }, 503);
+    let stage = "request_validation";
     try {
       if (!(await checkRateLimit(env, request, "ai-chat", 12, 600))) return json({ reply: "请求过于频繁，请 10 分钟后再试。" }, 429);
       const data = await readJson(request, 16_000);
@@ -389,11 +390,12 @@ async function handle(request, env) {
         ? "你是站点主人的专属 AI 伙伴。请保持温柔、真诚、简洁；只依据本轮对话中提供的信息回答，不要声称拥有未提供的长期记忆。"
         : "你是一个客观、友好、简洁的中文 AI 助手。不要声称拥有未提供的个人记忆。";
       const payload = { model: env.DEEPSEEK_MODEL || "deepseek-chat", messages: [{ role: "system", content: systemPrompt }, { role: "user", content: message }], temperature: 0.7, max_tokens: 512 };
+      stage = "provider_request";
       const upstream = await fetch("https://api.deepseek.com/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env.DEEPSEEK_API_KEY }, body: JSON.stringify(payload), signal: AbortSignal.timeout(25000) });
       let result = {};
       try { result = await upstream.json(); } catch { /* Upstream may return an empty or non-JSON error body. */ }
       if (!upstream.ok) {
-        console.warn("[qmjy-ai] upstream returned HTTP status:", upstream.status);
+        console.warn("[qmjy-ai] provider returned HTTP status:", upstream.status);
         const reply = upstream.status === 429
           ? "AI 服务当前请求繁忙，请稍后重试。"
           : upstream.status === 401 || upstream.status === 403
@@ -403,12 +405,16 @@ async function handle(request, env) {
       }
       return json({ reply: result.choices?.[0]?.message?.content || "暂时没有收到有效回复。" });
     } catch (error) {
-      // Keep diagnostics in Worker logs without exposing provider details or secrets to visitors.
-      // This branch also lets operators distinguish upstream failures from browser/network failures.
-      console.error("[qmjy-ai] upstream request failed:", error?.name || "Error");
-      return json({ reply: error?.name === "TimeoutError" || error?.name === "AbortError"
-        ? "AI 服务响应超时，请稍后重试。"
-        : "AI 请求失败，请稍后重试。" }, 502);
+      if (error instanceof SyntaxError) return json({ reply: "请求格式无效。" }, 400);
+      if (error?.message === "请求内容过大") return json({ reply: "请求内容过大，请缩短后重试。" }, 413);
+      // Keep diagnostics in Worker logs without exposing implementation details or secrets to visitors.
+      console.error("[qmjy-ai] chat failed during " + stage + ":", error?.name || "Error");
+      if (stage === "provider_request" && (error?.name === "TimeoutError" || error?.name === "AbortError")) {
+        return json({ reply: "AI 服务响应超时，请稍后重试。" }, 502);
+      }
+      return json({ reply: stage === "provider_request"
+        ? "AI 请求失败，请稍后重试。"
+        : "AI 服务暂时无法处理请求，请稍后重试。" }, stage === "provider_request" ? 502 : 503);
     }
   }
   if (path === "/api/join" && method === "POST") {
