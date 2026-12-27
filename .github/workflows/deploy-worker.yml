@@ -1,4 +1,5 @@
 name: Deploy Cloudflare Worker
+# Production deploys are gated by the same full regression suite used for Pages validation.
 # Production deploys run from main pushes; workflow_dispatch is retained for manual recovery.
 
 on:
