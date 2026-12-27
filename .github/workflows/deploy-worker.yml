@@ -73,7 +73,7 @@ jobs:
             if curl -fsS "$base/health" -o build/worker-smoke/health.json; then break; fi
             sleep 3
           done
-          node -e 'const h=require("./build/worker-smoke/health.json"); if(h.status!=="ok" || h.database!=="ok") throw new Error("Worker health or D1 check failed: "+JSON.stringify(h));'
+          node -e 'const h=require("./build/worker-smoke/health.json"); if(h.status!=="ok" || h.database!=="ok" || h.schema!=="ok") throw new Error("Worker health, D1 binding, or schema check failed: "+JSON.stringify(h));'
           curl -fsS "$base/profile/get" -o build/worker-smoke/profile.json
           node -e 'const p=require("./build/worker-smoke/profile.json"); for(const k of ["nickname","cn_name","jp_name","birth","mbti","bilibili","twitter","google"]) if(typeof p[k]!=="string" || !p[k]) throw new Error("Profile recovery missing field: "+k); console.log("Profile fields PASS");'
           curl -fsS "$base/forum/get" -o build/worker-smoke/forum.json
