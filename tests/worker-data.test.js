@@ -30,6 +30,10 @@ class PortalStatement {
     if (this.sql.startsWith("SELECT expires_at FROM admin_sessions")) {
       return { expires_at: Math.floor(Date.now() / 1000) + 3600 };
     }
+    if (this.sql.startsWith("SELECT id FROM community_music WHERE sha256=")) {
+      const track = this.db.music.find(item => item.sha256 === this.args[0]);
+      return track ? { id: track.id || 1 } : null;
+    }
     if (this.sql.startsWith("SELECT count FROM rate_limits")) return { count: 1 };
     if (this.sql.startsWith("SELECT COUNT(*) AS posts FROM forum_posts")) return { posts: this.db.posts.length };
     if (this.sql.startsWith("SELECT content_type, data FROM site_assets")) return this.db.assets.get("avatar") || null;
@@ -47,6 +51,12 @@ class PortalStatement {
     if (this.sql.startsWith("INSERT INTO profile")) this.db.profileData = this.args[0];
     if (this.sql.startsWith("INSERT INTO forum_posts(content)")) {
       this.db.posts.unshift({ content: this.args[0], time: "刚刚" });
+    }
+    if (this.sql.startsWith("INSERT INTO community_music")) {
+      this.db.music.push({
+        name: this.args[0], file: this.args[1], category: this.args[2],
+        mime: this.args[3], sha256: this.args[4]
+      });
     }
     if (this.sql.startsWith("INSERT INTO site_assets")) {
       this.db.assets.set("avatar", { content_type: this.args[0], data: this.args[1] });
@@ -198,6 +208,65 @@ test("music and statistics reconcile D1 records with missing static community ro
   assert.equal(statsResponse.status, 200);
   const stats = await statsResponse.json();
   assert.equal(stats.songs, tracks.length);
+});
+
+test("community upload retries adopt an existing GitHub file after the first D1 write fails", async t => {
+  t.mock.method(console, "error", () => {});
+  const env = makeEnv();
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  let failFirstInsert = true;
+  env.DB.prepare = sql => {
+    if (sql.startsWith("INSERT INTO community_music")) {
+      return {
+        args: [],
+        bind(...args) { this.args = args; return this; },
+        async run() {
+          if (failFirstInsert) {
+            failFirstInsert = false;
+            throw new Error("simulated D1 write failure");
+          }
+          return originalPrepare(sql).bind(...this.args).run();
+        }
+      };
+    }
+    return originalPrepare(sql);
+  };
+
+  let putCalls = 0;
+  const githubCalls = [];
+  t.mock.method(globalThis, "fetch", async (input, init = {}) => {
+    const method = String(init.method || "GET").toUpperCase();
+    githubCalls.push({ method, url: String(input) });
+    if (method === "PUT") {
+      putCalls++;
+      return new Response(JSON.stringify({ content: { path: "public/music/community/hash.mp3" } }), {
+        status: putCalls === 1 ? 201 : 422,
+        headers: { "content-type": "application/json" }
+      });
+    }
+    return new Response(JSON.stringify({ size: 3 }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  });
+
+  const makeUpload = () => new Request("https://portal.example/music/upload?name=retry.mp3&category=社区", {
+    method: "POST",
+    headers: { "content-type": "audio/mpeg", "CF-Connecting-IP": "192.0.2.80" },
+    body: new Uint8Array([1, 2, 3])
+  });
+  const first = await worker.fetch(makeUpload(), { ...env, GITHUB_TOKEN: "test-token" });
+  assert.equal(first.status, 503);
+  assert.equal(env.DB.music.length, 0);
+
+  const retry = await worker.fetch(makeUpload(), { ...env, GITHUB_TOKEN: "test-token" });
+  assert.equal(retry.status, 201);
+  const result = await retry.json();
+  assert.match(result.file, /^community\/[a-f0-9]{64}\.mp3$/);
+  assert.equal(env.DB.music.length, 1);
+  assert.equal(putCalls, 2);
+  assert.deepEqual(githubCalls.map(call => call.method), ["PUT", "PUT", "GET"]);
+  assert.equal(githubCalls[0].url, githubCalls[1].url);
 });
 
 test("music list preserves static community uploads if the D1 query fails", async t => {
