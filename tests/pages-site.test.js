@@ -57,16 +57,19 @@ test("music manifest points to included static audio files and excludes D1-manag
 });
 
 
-test("Worker preserves the original forum snapshot alongside new posts", async () => {
+test("Worker merges migrated forum rows with the static snapshot without duplicating them", async () => {
   const worker = await read("worker/index.js");
-  assert.match(worker, /const snapshot = await readStaticJson\(env, "\/data\/forum\.json", \[\]\);[\s\S]*?return json\(\[\.\.\.\(results \|\| \[\]\), \.\.\.\(Array\.isArray\(snapshot\) \? snapshot : \[\]\)\]/);
+  assert.match(worker, /function mergeForumPosts\(databasePosts, snapshotPosts\)/);
+  assert.match(worker, /return json\(mergeForumPosts\(results, snapshot\)\)/);
+  assert.match(worker, /available\.set\(key, remaining - 1\)/);
 });
 
-test("Worker statistics are derived from preserved forum and music data", async () => {
+test("Worker statistics use the same deduplicated forum count as the forum API", async () => {
   const worker = await read("worker/index.js");
   assert.match(worker, /const tracks = await readStaticJson\(env, "\/data\/music\.json", \[\]\);/);
-  assert.match(worker, /songs, posts: databasePosts \+ snapshotPosts/);
-  assert.doesNotMatch(worker, /songs: 5, posts: row\?\.posts \|\| 0/);
+  assert.match(worker, /posts = mergeForumPosts\(results, snapshot\)\.length/);
+  assert.match(worker, /database_available: databaseAvailable/);
+  assert.doesNotMatch(worker, /databasePosts \+ snapshotPosts/);
 });
 
 
