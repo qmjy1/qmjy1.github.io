@@ -19,7 +19,8 @@ test("Pages entry point loads the static adapter", async () => {
   assert.match(adapter, /qmjy-pages-avatar/);
   assert.match(adapter, /qmjy-pages-profile/);
   assert.match(adapter, /syncLegacyAvatar/);
-  assert.match(adapter, /API_TIMEOUT_MS = 30000/);
+  assert.match(adapter, /API_TIMEOUT_MS = 12000/);
+  assert.match(adapter, /API_WRITE_TIMEOUT_MS = 30000/);
   assert.match(adapter, /requestBackend/);
   assert.match(adapter, /requestBackend\(target, target, \{ cache: "no-cache" \}, "GET"\)/);
   assert.match(adapter, /window\.setInterval/);
