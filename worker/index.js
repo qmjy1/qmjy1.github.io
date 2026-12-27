@@ -95,6 +95,26 @@ async function profileGet(env) {
     return fallback;
   }
 }
+function mergeForumPosts(databasePosts, snapshotPosts) {
+  const merged = Array.isArray(databasePosts) ? databasePosts.slice() : [];
+  const available = new Map();
+  const keyOf = post => JSON.stringify([String(post?.content || ""), String(post?.time || "")]);
+  for (const post of merged) {
+    const key = keyOf(post);
+    available.set(key, (available.get(key) || 0) + 1);
+  }
+  // Treat database rows as the canonical copy, but retain any snapshot entries
+  // that were not migrated into D1. Counts (rather than a Set) preserve
+  // intentionally repeated posts with identical text and timestamps.
+  for (const post of Array.isArray(snapshotPosts) ? snapshotPosts : []) {
+    const key = keyOf(post);
+    const remaining = available.get(key) || 0;
+    if (remaining > 0) available.set(key, remaining - 1);
+    else merged.push(post);
+  }
+  return merged.slice(0, 100);
+}
+
 async function checkRateLimit(env, request, scope, limit, windowSeconds) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const input = new TextEncoder().encode(scope + ":" + ip);
@@ -227,8 +247,7 @@ async function handle(request, env) {
     const snapshot = await readStaticJson(env, "/data/forum.json", []);
     try {
       const { results } = await env.DB.prepare("SELECT content, COALESCE(legacy_time, strftime('%m月%d日 %H:%M', created_at)) AS time FROM forum_posts ORDER BY id DESC LIMIT 100").all();
-      // Keep the preserved posts visible after the first new D1 post is published.
-      return json([...(results || []), ...(Array.isArray(snapshot) ? snapshot : [])].slice(0, 100));
+      return json(mergeForumPosts(results, snapshot));
     } catch (error) {
       console.warn("[qmjy-forum] D1 unavailable; returning static forum snapshot:", error?.name || "Error");
       return json(Array.isArray(snapshot) ? snapshot.slice(0, 100) : []);
@@ -252,18 +271,17 @@ async function handle(request, env) {
   if (method === "GET" && path === "/stats/get") {
     const snapshot = await readStaticJson(env, "/data/forum.json", []);
     const tracks = await readStaticJson(env, "/data/music.json", []);
-    const snapshotPosts = Array.isArray(snapshot) ? snapshot.length : 0;
     const songs = Array.isArray(tracks) ? tracks.length : 0;
-    let databasePosts = 0;
+    let posts = Array.isArray(snapshot) ? Math.min(snapshot.length, 100) : 0;
     let databaseAvailable = true;
     try {
-      const row = await env.DB.prepare("SELECT COUNT(*) AS posts FROM forum_posts").first();
-      databasePosts = Number(row?.posts || 0);
+      const { results } = await env.DB.prepare("SELECT content, COALESCE(legacy_time, strftime('%m月%d日 %H:%M', created_at)) AS time FROM forum_posts ORDER BY id DESC LIMIT 100").all();
+      posts = mergeForumPosts(results, snapshot).length;
     } catch (error) {
       databaseAvailable = false;
-      console.warn("[qmjy-stats] D1 count unavailable; returning static counts:", error?.name || "Error");
+      console.warn("[qmjy-stats] D1 unavailable; returning static forum count:", error?.name || "Error");
     }
-    return json({ days: 0, songs, posts: databasePosts + snapshotPosts, database_available: databaseAvailable });
+    return json({ days: 0, songs, posts, database_available: databaseAvailable });
   }
   if (method === "GET" && path === "/avatar") {
     try {
