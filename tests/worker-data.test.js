@@ -158,3 +158,69 @@ test("uploaded avatar bytes persist in D1 and are served by the avatar endpoint"
   assert.equal(served.headers.get("content-type"), "image/png");
   assert.deepEqual([...new Uint8Array(await served.arrayBuffer())], [1, 2, 3]);
 });
+
+test("statistics retain static counts when D1 is temporarily unavailable", async t => {
+  t.mock.method(console, "warn", () => {});
+  const env = makeEnv();
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    if (sql.includes("COUNT(*) AS posts")) {
+      return { async first() { throw new Error("private D1 diagnostic"); } };
+    }
+    return originalPrepare(sql);
+  };
+  const response = await worker.fetch(new Request("https://portal.example/stats/get"), env);
+  assert.equal(response.status, 200);
+  const stats = await response.json();
+  assert.equal(stats.posts, 1);
+  assert.equal(stats.songs, 1);
+  assert.equal(stats.database_available, false);
+});
+
+test("profile persistence failures return a safe service error, not an internal database message", async t => {
+  t.mock.method(console, "error", () => {});
+  const env = makeEnv();
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    if (sql.startsWith("INSERT INTO profile")) {
+      return {
+        bind() { return this; },
+        async run() { throw new Error("private D1 write diagnostic"); }
+      };
+    }
+    return originalPrepare(sql);
+  };
+  const response = await worker.fetch(new Request("https://portal.example/profile/update", {
+    method: "POST",
+    headers: { "content-type": "application/json", "X-Admin-Token": "test-admin-session" },
+    body: JSON.stringify({ nickname: "新昵称" })
+  }), env);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.error, "资料保存失败，请稍后重试。");
+  assert.equal(JSON.stringify(body).includes("private D1 write diagnostic"), false);
+});
+
+test("forum persistence failures are reported as temporary service errors", async t => {
+  t.mock.method(console, "error", () => {});
+  const env = makeEnv();
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    if (sql.startsWith("INSERT INTO forum_posts")) {
+      return {
+        bind() { return this; },
+        async run() { throw new Error("private forum storage diagnostic"); }
+      };
+    }
+    return originalPrepare(sql);
+  };
+  const response = await worker.fetch(new Request("https://portal.example/forum/post", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.52" },
+    body: JSON.stringify({ content: "测试帖子" })
+  }), env);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.error, "论坛暂时无法发布，请稍后重试。");
+  assert.equal(JSON.stringify(body).includes("private forum storage diagnostic"), false);
+});
