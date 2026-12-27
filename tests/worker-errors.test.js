@@ -22,7 +22,9 @@ const assets = {
         ? [{ content: "历史帖子", time: "历史时间" }]
         : path === "/data/music.json"
           ? [{ name: "静态曲目", file: "track.mp3" }]
-          : {};
+          : path === "/data/community-music.json"
+            ? [{ name: "社区曲目", file: "community/upload.mp3" }]
+            : {};
     return new Response(JSON.stringify(data), {
       headers: { "content-type": "application/json" }
     });
@@ -66,7 +68,17 @@ test("statistics keep their static fallback when D1 is unavailable", async () =>
   const body = await response.json();
   assert.equal(body.database_available, false);
   assert.equal(body.posts, 1);
-  assert.equal(body.songs, 1);
+  assert.equal(body.songs, 2);
+});
+
+test("music list preserves community uploads from the static snapshot when D1 is unavailable", async () => {
+  const response = await worker.fetch(new Request("https://portal.example/music/list"), {
+    DB: brokenDb,
+    ASSETS: assets
+  });
+  assert.equal(response.status, 200);
+  const tracks = await response.json();
+  assert.deepEqual(tracks.map(track => track.name), ["社区曲目", "静态曲目"]);
 });
 
 test("Worker keeps expected route-level health degradation distinct from unexpected failures", async () => {
