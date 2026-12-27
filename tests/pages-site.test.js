@@ -28,6 +28,8 @@ test("Pages entry point loads the static adapter", async () => {
   assert.match(adapter, /refreshActivePageAfterRecovery/);
   assert.match(adapter, /Promise\.allSettled\(refresh\)/);
   assert.match(html, /连接 AI 后端失败/);
+  assert.match(html, /pageId === 'ai'\) pingUrl = '\/ai\/start'/);
+  assert.match(html, /pageId === 'ai' \? \{ method: 'POST' \} : \{\}/);
   assert.doesNotMatch(html, /网络错误或后端未启动/);
   assert.doesNotThrow(() => new vm.Script(adapter), "Pages adapter must be valid JavaScript");
 });
