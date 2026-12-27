@@ -12,6 +12,43 @@ test("health endpoint reports degraded status when D1 and R2 are not configured"
   assert.equal((await response.json()).status, "degraded");
 });
 
+test("health endpoint validates the complete schema required by live features", async () => {
+  const queries = [];
+  const schemaDb = {
+    prepare(sql) {
+      queries.push(sql);
+      return { async first() { return null; } };
+    }
+  };
+  const response = await worker.fetch(new Request("https://portal.example/health"), { DB: schemaDb });
+  assert.equal(response.status, 200);
+  const health = await response.json();
+  assert.equal(health.database, "ok");
+  assert.equal(health.schema, "ok");
+  for (const table of ["profile", "forum_posts", "gomoku_state", "rate_limits", "admin_sessions", "ai_owner_sessions", "site_assets", "community_music"]) {
+    assert.ok(queries.some(sql => sql.includes("FROM " + table)), "health check omitted " + table);
+  }
+});
+
+test("health endpoint reports degraded when a required table or column is missing", async t => {
+  t.mock.method(console, "warn", () => {});
+  const incompleteDb = {
+    prepare(sql) {
+      return {
+        async first() {
+          if (sql.includes("legacy_time")) throw new Error("missing legacy_time");
+          return null;
+        }
+      };
+    }
+  };
+  const response = await worker.fetch(new Request("https://portal.example/health"), { DB: incompleteDb });
+  assert.equal(response.status, 503);
+  const health = await response.json();
+  assert.equal(health.status, "degraded");
+  assert.equal(health.schema, "incomplete_or_unavailable");
+});
+
 test("Cloudflare API responds to Pages CORS preflight requests", async () => {
   const response = await worker.fetch(new Request("https://portal.example/forum/post", {
     method: "OPTIONS",
