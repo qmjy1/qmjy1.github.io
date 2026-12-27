@@ -89,6 +89,25 @@ test("Worker statistics use the same deduplicated forum count as the forum API",
 });
 
 
+test("legacy profile, music, and forum fallback renderers never inject stored content as HTML", async () => {
+  const html = await read("public/index.html");
+  const section = (startToken, endToken) => {
+    const start = html.indexOf(startToken);
+    const end = html.indexOf(endToken, start);
+    assert.ok(start >= 0 && end > start, "renderer boundaries must exist: " + startToken);
+    return html.slice(start, end);
+  };
+  const profile = section("async function loadProfile()", "async function saveProfile()");
+  const music = section("async function loadMusicList()", "async function requestMusicUpload()");
+  const forum = section("async function loadPosts()", "async function sendChat()");
+  for (const [name, renderer] of [["profile", profile], ["music", music], ["forum", forum]]) {
+    assert.doesNotMatch(renderer, /innerHTML/, name + " renderer must not use innerHTML");
+    assert.match(renderer, /textContent/, name + " renderer must use textContent");
+  }
+  assert.match(profile, /https\?:\\/\\//);
+  assert.doesNotMatch(profile, /javascript:/i);
+});
+
 test("playlist renders user-uploaded track names as text, not HTML", async () => {
   const html = await read("public/index.html");
   const start = html.indexOf("function renderPlaylist()");
