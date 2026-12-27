@@ -8,6 +8,19 @@ const adapterUrl = new URL("../public/github-pages.js", import.meta.url);
 async function createAdapter(nativeFetch) {
   const documentListeners = {};
   const windowListeners = {};
+  const elements = {};
+  const makeNode = tagName => ({
+    tagName, children: [], style: {}, textContent: "", className: "", href: "", download: "",
+    append(...items) { this.children.push(...items); },
+    appendChild(item) { this.children.push(item); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener() {},
+    setAttribute() {},
+    remove() {}
+  });
+  elements["music-list"] = makeNode("div");
+  elements["global-audio"] = { canPlayType() { return "probably"; } };
+  elements["stat-songs"] = makeNode("span");
   const window = {
     fetch: nativeFetch,
     addEventListener(name, callback) { windowListeners[name] = callback; },
@@ -19,8 +32,8 @@ async function createAdapter(nativeFetch) {
     hidden: false,
     body: { appendChild() {} },
     addEventListener(name, callback) { documentListeners[name] = callback; },
-    getElementById() { return null; },
-    createElement() { return { style: {}, setAttribute() {}, remove() {} }; }
+    getElementById(id) { return elements[id] || null; },
+    createElement(tagName) { return makeNode(tagName); }
   };
   const storage = () => ({
     getItem() { return null; },
@@ -33,11 +46,11 @@ async function createAdapter(nativeFetch) {
     localStorage: storage(),
     sessionStorage: storage(),
     URL, URLSearchParams, Request, Response, AbortController,
-    setTimeout, clearTimeout, Date, console
+    setTimeout, clearTimeout, Date, console, currentPlaylist: [], currentSongIndex: -1
   };
   const source = await readFile(adapterUrl, "utf8");
   new vm.Script(source, { filename: "github-pages.js" }).runInNewContext(context);
-  return { window, documentListeners, windowListeners };
+  return { window, documentListeners, windowListeners, elements };
 }
 
 test("Pages adapter retries a transient read failure once and reaches the Worker", async () => {
@@ -89,4 +102,31 @@ test("Pages adapter serves the static music snapshot when Worker reads fail", as
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), snapshot);
   assert.equal(calls.filter(url => url === "https://qmjy-portal.qmjy.workers.dev/music/list").length, 2);
+});
+
+test("static music uses Pages URLs during Worker outages while community uploads remain routed through Worker", async () => {
+  const snapshot = [
+    { name: "static-track", file: "二次元/static track.mp3", category: "静态" },
+    { name: "community-track", file: "community/track.mp3", category: "社区" }
+  ];
+  const calls = [];
+  const { window, elements } = await createAdapter(async input => {
+    const url = String(input instanceof Request ? input.url : input);
+    calls.push(url);
+    if (url === "https://qmjy-portal.qmjy.workers.dev/music/list") {
+      return new Response(JSON.stringify({ error: "offline" }), { status: 503 });
+    }
+    if (url === "https://qmjy1.github.io/data/music.json") {
+      return new Response(JSON.stringify(snapshot), { status: 200 });
+    }
+    throw new Error("Unexpected request: " + url);
+  });
+  await window.loadMusicList();
+  const rows = elements["music-list"].children;
+  assert.equal(rows.length, 2);
+  const staticDownload = rows[0].children[1].children[1];
+  const communityDownload = rows[1].children[1].children[1];
+  assert.equal(staticDownload.href, "https://qmjy1.github.io/music/%E4%BA%8C%E6%AC%A1%E5%85%83/static%20track.mp3");
+  assert.equal(communityDownload.href, "https://qmjy-portal.qmjy.workers.dev/music/file/community/track.mp3");
+  assert.equal(elements["stat-songs"].textContent, 2);
 });
