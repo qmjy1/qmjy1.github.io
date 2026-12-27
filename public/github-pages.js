@@ -290,8 +290,12 @@
     amr: "audio/amr", weba: "audio/webm", webm: "audio/webm"
   };
   function musicFileUrl(track) {
-    const file = String(track.file || "").split("/").map(encodeURIComponent).join("/");
-    return API_BASE + "/music/file/" + file;
+    const raw = String(track.file || "");
+    const file = raw.split("/").map(encodeURIComponent).join("/");
+    // Repository-managed tracks remain playable directly from Pages during a Worker outage.
+    // Community uploads use the Worker until the Pages asset deployment catches up.
+    if (raw.startsWith("community/")) return API_BASE + "/music/file/" + file;
+    return new URL("./music/" + file, document.baseURI).href;
   }
   function musicMime(track) {
     if (track.mime) return track.mime;
