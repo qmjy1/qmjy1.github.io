@@ -96,6 +96,9 @@ test("Pages adapter serves the static music snapshot when Worker reads fail", as
     if (url === "https://qmjy1.github.io/data/music.json") {
       return new Response(JSON.stringify(snapshot), { status: 200 });
     }
+    if (url === "https://qmjy1.github.io/data/community-music.json") {
+      return new Response("[]", { status: 200 });
+    }
     throw new Error("Unexpected request: " + url);
   });
   const response = await window.fetch("/music/list");
@@ -104,9 +107,11 @@ test("Pages adapter serves the static music snapshot when Worker reads fail", as
   assert.equal(calls.filter(url => url === "https://qmjy-portal.qmjy.workers.dev/music/list").length, 2);
 });
 
-test("static music uses Pages URLs during Worker outages while community uploads remain routed through Worker", async () => {
-  const snapshot = [
-    { name: "static-track", file: "二次元/static track.mp3", category: "静态" },
+test("static and community music manifests merge offline and both use Pages audio URLs", async () => {
+  const staticSnapshot = [
+    { name: "static-track", file: "二次元/static track.mp3", category: "静态" }
+  ];
+  const communitySnapshot = [
     { name: "community-track", file: "community/track.mp3", category: "社区" }
   ];
   const calls = [];
@@ -117,18 +122,22 @@ test("static music uses Pages URLs during Worker outages while community uploads
       return new Response(JSON.stringify({ error: "offline" }), { status: 503 });
     }
     if (url === "https://qmjy1.github.io/data/music.json") {
-      return new Response(JSON.stringify(snapshot), { status: 200 });
+      return new Response(JSON.stringify(staticSnapshot), { status: 200 });
+    }
+    if (url === "https://qmjy1.github.io/data/community-music.json") {
+      return new Response(JSON.stringify(communitySnapshot), { status: 200 });
     }
     throw new Error("Unexpected request: " + url);
   });
   await window.loadMusicList();
   const rows = elements["music-list"].children;
   assert.equal(rows.length, 2);
-  const staticDownload = rows[0].children[1].children[1];
-  const communityDownload = rows[1].children[1].children[1];
+  const communityDownload = rows[0].children[1].children[1];
+  const staticDownload = rows[1].children[1].children[1];
+  assert.equal(communityDownload.href, "https://qmjy1.github.io/music/community/track.mp3");
   assert.equal(staticDownload.href, "https://qmjy1.github.io/music/%E4%BA%8C%E6%AC%A1%E5%85%83/static%20track.mp3");
-  assert.equal(communityDownload.href, "https://qmjy-portal.qmjy.workers.dev/music/file/community/track.mp3");
   assert.equal(elements["stat-songs"].textContent, "2");
+  assert.ok(calls.includes("https://qmjy1.github.io/data/community-music.json"));
 });
 
 test("homepage statistics use static forum and music counts when the Worker is offline", async () => {
@@ -145,12 +154,15 @@ test("homepage statistics use static forum and music counts when the Worker is o
     if (url === "https://qmjy1.github.io/data/music.json") {
       return new Response(JSON.stringify([{ name: "one" }, { name: "two" }]), { status: 200 });
     }
+    if (url === "https://qmjy1.github.io/data/community-music.json") {
+      return new Response(JSON.stringify([{ name: "community" }]), { status: 200 });
+    }
     throw new Error("Unexpected request: " + url);
   });
   const response = await window.fetch("/stats/get?t=offline");
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    days: 0, posts: 3, songs: 2, database_available: false
+    days: 0, posts: 3, songs: 3, database_available: false
   });
   assert.equal(calls.filter(url => url.startsWith("https://qmjy-portal.qmjy.workers.dev/stats/get")).length, 2);
 });
@@ -163,7 +175,7 @@ test("static snapshot read failures are bounded and return a safe empty fallback
     if (url.startsWith("https://qmjy-portal.qmjy.workers.dev/music/list")) {
       return new Response(JSON.stringify({ error: "offline" }), { status: 503 });
     }
-    if (url === "https://qmjy1.github.io/data/music.json") {
+    if (url === "https://qmjy1.github.io/data/music.json" || url === "https://qmjy1.github.io/data/community-music.json") {
       throw new TypeError("network unavailable");
     }
     throw new Error("Unexpected request: " + url);
@@ -173,4 +185,5 @@ test("static snapshot read failures are bounded and return a safe empty fallback
   assert.deepEqual(await response.json(), []);
   assert.equal(calls.filter(url => url.startsWith("https://qmjy-portal.qmjy.workers.dev/music/list")).length, 2);
   assert.equal(calls.filter(url => url === "https://qmjy1.github.io/data/music.json").length, 2);
+  assert.equal(calls.filter(url => url === "https://qmjy1.github.io/data/community-music.json").length, 2);
 });
