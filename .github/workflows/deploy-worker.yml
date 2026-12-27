@@ -1,5 +1,6 @@
 name: Deploy Cloudflare Worker
 # Production deploys are gated by the same full regression suite used for Pages validation.
+# The suite includes D1-outage recovery, forum snapshot deduplication, and music catalog checks.
 # Production deploys run from main pushes; workflow_dispatch is retained for manual recovery.
 
 on:
