@@ -110,6 +110,40 @@ test("forum reads preserve historical snapshots alongside persisted posts", asyn
   assert.equal(posts[1].content, "历史帖子");
 });
 
+test("forum reads do not duplicate legacy posts already migrated into D1", async () => {
+  const env = makeEnv();
+  env.DB.posts.push({ content: "历史帖子", time: "历史时间" });
+  const response = await worker.fetch(new Request("https://portal.example/forum/get"), env);
+  assert.equal(response.status, 200);
+  const posts = await response.json();
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].content, "历史帖子");
+});
+
+test("forum merge preserves repeated snapshot entries without duplicating their D1 copies", async () => {
+  const env = makeEnv();
+  env.DB.posts.push({ content: "重复留言", time: "刚刚" });
+  env.ASSETS = {
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/data/forum.json") {
+        return new Response(JSON.stringify([
+          { content: "重复留言", time: "刚刚" },
+          { content: "重复留言", time: "刚刚" },
+          { content: "尚未迁移", time: "历史时间" }
+        ]), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }
+  };
+  const response = await worker.fetch(new Request("https://portal.example/forum/get"), env);
+  assert.equal(response.status, 200);
+  const posts = await response.json();
+  assert.equal(posts.length, 3);
+  assert.equal(posts.filter(post => post.content === "重复留言").length, 2);
+  assert.equal(posts.filter(post => post.content === "尚未迁移").length, 1);
+});
+
 test("forum submissions persist without administrator authentication", async () => {
   const env = makeEnv();
   const response = await worker.fetch(new Request("https://portal.example/forum/post", {
