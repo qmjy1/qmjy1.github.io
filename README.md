@@ -39,6 +39,10 @@
 - `CLOUDFLARE_ACCOUNT_ID`
 - `DEEPSEEK_API_KEY`
 - `MUSIC_GITHUB_TOKEN`
+- `ADMIN_PASSWORD`（可选；管理员密码，至少 16 个字符）
+- `OWNER_MODE_PASSWORD`（可选；主人模式密码，至少 16 个字符）
+
+管理员密码和主人模式密码也可以直接配置为 Cloudflare Worker Secrets。若 GitHub Actions 中未设置对应 Secret，部署工作流不会清除或覆盖 Cloudflare 中已有的值；若在 GitHub Actions 中设置，则每次部署时会同步到 Worker。
 
 不要将任何 Token、管理员密码或第三方 API 密钥写入网页源码、仓库文件或公开日志。
 
