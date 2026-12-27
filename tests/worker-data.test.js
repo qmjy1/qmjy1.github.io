@@ -14,6 +14,9 @@ const snapshots = {
   ],
   "/data/music.json": [
     { name: "静态曲目", file: "static/track.mp3", category: "静态分类" }
+  ],
+  "/data/community-music.json": [
+    { name: "社区曲目", file: "community/upload.mp3", category: "社区分类" }
   ]
 };
 
@@ -156,6 +159,18 @@ test("forum submissions persist without administrator authentication", async () 
   assert.equal(env.DB.posts[0].content, "一条新帖子");
 });
 
+test("music list preserves static community uploads if the D1 query fails", async t => {
+  t.mock.method(console, "warn", () => {});
+  const env = makeEnv();
+  env.DB.prepare = () => ({
+    async all() { throw new Error("private D1 music diagnostic"); }
+  });
+  const response = await worker.fetch(new Request("https://portal.example/music/list"), env);
+  assert.equal(response.status, 200);
+  const tracks = await response.json();
+  assert.deepEqual(tracks.map(track => track.name), ["社区曲目", "静态曲目"]);
+});
+
 test("music list combines community uploads and the static catalog", async () => {
   const env = makeEnv();
   env.DB.music.push({ name: "社区曲目", file: "community/one.mp3", category: "社区", mime: "audio/mpeg" });
@@ -221,7 +236,7 @@ test("statistics retain static counts when D1 is temporarily unavailable", async
   assert.equal(response.status, 200);
   const stats = await response.json();
   assert.equal(stats.posts, 1);
-  assert.equal(stats.songs, 1);
+  assert.equal(stats.songs, 2);
   assert.equal(stats.database_available, false);
 });
 
