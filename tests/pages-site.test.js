@@ -89,6 +89,16 @@ test("Worker statistics use the same deduplicated forum count as the forum API",
 });
 
 
+test("playlist renders user-uploaded track names as text, not HTML", async () => {
+  const html = await read("public/index.html");
+  const start = html.indexOf("function renderPlaylist()");
+  const end = html.indexOf("function playMusicByIndex", start);
+  assert.ok(start >= 0 && end > start, "playlist renderer must exist");
+  const renderer = html.slice(start, end);
+  assert.match(renderer, /title\.textContent/);
+  assert.doesNotMatch(renderer, /innerHTML/);
+});
+
 test("music catalog builder includes common Android and Apple browser audio containers", async () => {
   const builder = await read("tools/build-music-manifest.mjs");
   for (const ext of [".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".aiff", ".caf", ".3gp", ".amr", ".weba"]) {
