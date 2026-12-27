@@ -128,5 +128,5 @@ test("static music uses Pages URLs during Worker outages while community uploads
   const communityDownload = rows[1].children[1].children[1];
   assert.equal(staticDownload.href, "https://qmjy1.github.io/music/%E4%BA%8C%E6%AC%A1%E5%85%83/static%20track.mp3");
   assert.equal(communityDownload.href, "https://qmjy-portal.qmjy.workers.dev/music/file/community/track.mp3");
-  assert.equal(elements["stat-songs"].textContent, 2);
+  assert.equal(elements["stat-songs"].textContent, "2");
 });
