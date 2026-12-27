@@ -96,6 +96,25 @@
     const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const path = url.pathname.replace(/\/+$/, "") || "/";
     if (method === "GET" && path.endsWith("/music/list")) return json(await getMusic());
+    if (method === "GET" && path.endsWith("/stats/get")) {
+      try {
+        const target = API_BASE + path + url.search;
+        const response = await requestBackend(target, target, { cache: "no-store" }, "GET");
+        if (response.ok) return response;
+        throw new Error("HTTP " + response.status);
+      } catch (_) {
+        const [forum, music] = await Promise.all([
+          readJson("./data/forum.json", []),
+          readJson("./data/music.json", [])
+        ]);
+        return json({
+          days: 0,
+          posts: Array.isArray(forum) ? forum.length : 0,
+          songs: Array.isArray(music) ? music.length : 0,
+          database_available: false
+        });
+      }
+    }
     const backend = path.endsWith("/profile/get") || path.endsWith("/profile/update") ||
       path.endsWith("/forum/get") || path.endsWith("/forum/post") ||
       path.endsWith("/stats/get") || path.endsWith("/avatar") ||
