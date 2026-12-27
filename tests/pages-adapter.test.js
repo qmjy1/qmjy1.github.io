@@ -154,3 +154,23 @@ test("homepage statistics use static forum and music counts when the Worker is o
   });
   assert.equal(calls.filter(url => url.startsWith("https://qmjy-portal.qmjy.workers.dev/stats/get")).length, 2);
 });
+
+test("static snapshot read failures are bounded and return a safe empty fallback", async () => {
+  const calls = [];
+  const { window } = await createAdapter(async input => {
+    const url = String(input instanceof Request ? input.url : input);
+    calls.push(url);
+    if (url.startsWith("https://qmjy-portal.qmjy.workers.dev/music/list")) {
+      return new Response(JSON.stringify({ error: "offline" }), { status: 503 });
+    }
+    if (url === "https://qmjy1.github.io/data/music.json") {
+      throw new TypeError("network unavailable");
+    }
+    throw new Error("Unexpected request: " + url);
+  });
+  const response = await window.fetch("/music/list");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+  assert.equal(calls.filter(url => url.startsWith("https://qmjy-portal.qmjy.workers.dev/music/list")).length, 2);
+  assert.equal(calls.filter(url => url === "https://qmjy1.github.io/data/music.json").length, 2);
+});
