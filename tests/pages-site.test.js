@@ -98,7 +98,7 @@ test("legacy profile, music, and forum fallback renderers never inject stored co
     return html.slice(start, end);
   };
   const profile = section("async function loadProfile()", "async function saveProfile()");
-  const music = section("async function loadMusicList()", "async function requestMusicUpload()");
+  const music = section("async function loadMusicList()", "function requestMusicUpload()");
   const forum = section("async function loadPosts()", "async function sendChat()");
   for (const [name, renderer] of [["profile", profile], ["music", music], ["forum", forum]]) {
     assert.doesNotMatch(renderer, /innerHTML/, name + " renderer must not use innerHTML");
