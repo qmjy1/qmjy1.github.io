@@ -6,7 +6,8 @@
 
 - 网站：<https://qmjy1.github.io/>
 - API：<https://qmjy-portal.qmjy.workers.dev>
-- 健康检查：<https://qmjy-portal.qmjy.workers.dev/health>
+- 日常健康检查：<https://qmjy-portal.qmjy.workers.dev/health>
+- 完整数据库结构检查：<https://qmjy-portal.qmjy.workers.dev/health?deep=1>（用于部署验证，不用于前端定时轮询）
 
 ## 服务职责
 
@@ -59,8 +60,9 @@
 
 ## 故障排查
 
-- 先打开健康检查地址，确认返回 `status: ok` 且 `database: ok`。
+- 日常健康检查 `/health` 只执行一次轻量 D1 查询，确认返回 `status: ok` 且 `database: ok`。
+- 部署验证使用 `/health?deep=1` 检查所有功能依赖的表和字段；不要让每个访客定时执行完整结构检查。
 - 若健康检查正常但 AI 不可用，检查 `DEEPSEEK_API_KEY`、DeepSeek 上游状态及 Worker 日志。
 - 若健康检查失败，检查 Cloudflare Worker 部署记录、D1 绑定与 Cloudflare 状态。
 - 前端对只读 API 设置超时并有限重试；写入请求不会自动重放，避免重复提交。
-- 前端定期检查 Worker 状态，并在在线服务恢复后自动清除离线提示。
+- 前端定期执行轻量 Worker/D1 检查；网络恢复后清除离线提示，并重新加载当前页面数据与首页统计。
