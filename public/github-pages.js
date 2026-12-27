@@ -451,34 +451,68 @@
 
 
   let backendWasOnline = null;
-  async function checkBackendHealth() {
-    try {
-      const response = await requestBackend(API_BASE + "/health", API_BASE + "/health", { cache: "no-store" }, "GET");
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const health = await response.json();
-      if (health.status !== "ok" || health.database !== "ok") throw new Error("Worker/D1 health check failed");
-      if (backendWasOnline === false && typeof window.showToast === "function") window.showToast("在线服务已恢复。");
-      backendWasOnline = true;
-      const notice = document.getElementById("qmjy-backend-notice");
-      if (notice) notice.remove();
-      return true;
-    } catch (error) {
-      if (backendWasOnline !== false && typeof window.showToast === "function") {
-        window.showToast("在线服务暂时连接失败；主页、静态资料和曲库仍可浏览。");
-      }
-      backendWasOnline = false;
-      let notice = document.getElementById("qmjy-backend-notice");
-      if (!notice) {
-        notice = document.createElement("div");
-        notice.id = "qmjy-backend-notice";
-        notice.setAttribute("role", "status");
-        notice.style.cssText = "position:fixed;top:8px;right:8px;z-index:10001;max-width:82vw;padding:7px 11px;border-radius:14px;background:rgba(40,40,50,.88);color:#fff;font:12px/1.4 system-ui;box-shadow:0 3px 12px rgba(0,0,0,.18)";
-        document.body.appendChild(notice);
-      }
-      notice.textContent = "在线功能暂不可用，静态内容仍可浏览";
-      console.warn("qmjy backend health check failed:", error);
-      return false;
+  let healthCheckPromise = null;
+
+  async function refreshActivePageAfterRecovery() {
+    const activePage = document.querySelector?.(".page.active")?.id || "home";
+    const refresh = [];
+    if ((activePage === "home" || activePage === "accounts") && typeof window.loadProfile === "function") {
+      refresh.push(Promise.resolve().then(() => window.loadProfile()));
+    } else if (activePage === "forum" && typeof window.loadPosts === "function") {
+      refresh.push(Promise.resolve().then(() => window.loadPosts()));
+    } else if (activePage === "music" && typeof window.loadMusicList === "function") {
+      refresh.push(Promise.resolve().then(() => window.loadMusicList()));
+    } else if (activePage === "games" && typeof window.fetchGomokuState === "function") {
+      refresh.push(Promise.resolve().then(() => window.fetchGomokuState()));
     }
+    refresh.push((async () => {
+      const response = await window.fetch("/stats/get?recovered=" + Date.now());
+      if (!response.ok) throw new Error("Statistics refresh failed: HTTP " + response.status);
+      const stats = await response.json();
+      if (stats.posts != null) setText("stat-posts", stats.posts);
+      if (stats.songs != null) setText("stat-songs", stats.songs);
+    })());
+    await Promise.allSettled(refresh);
+  }
+
+  async function checkBackendHealth() {
+    if (healthCheckPromise) return healthCheckPromise;
+    healthCheckPromise = (async () => {
+      try {
+        const response = await requestBackend(API_BASE + "/health", API_BASE + "/health", { cache: "no-store" }, "GET");
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const health = await response.json();
+        if (health.status !== "ok" || health.database !== "ok") throw new Error("Worker/D1 health check failed");
+        const recovered = backendWasOnline === false;
+        backendWasOnline = true;
+        const notice = document.getElementById("qmjy-backend-notice");
+        if (notice) notice.remove();
+        if (recovered) {
+          if (typeof window.showToast === "function") window.showToast("在线服务已恢复，正在同步当前页面数据。");
+          void refreshActivePageAfterRecovery();
+        }
+        return true;
+      } catch (error) {
+        if (backendWasOnline !== false && typeof window.showToast === "function") {
+          window.showToast("在线服务暂时连接失败；主页、静态资料和曲库仍可浏览。");
+        }
+        backendWasOnline = false;
+        let notice = document.getElementById("qmjy-backend-notice");
+        if (!notice) {
+          notice = document.createElement("div");
+          notice.id = "qmjy-backend-notice";
+          notice.setAttribute("role", "status");
+          notice.style.cssText = "position:fixed;top:8px;right:8px;z-index:10001;max-width:82vw;padding:7px 11px;border-radius:14px;background:rgba(40,40,50,.88);color:#fff;font:12px/1.4 system-ui;box-shadow:0 3px 12px rgba(0,0,0,.18)";
+          document.body.appendChild(notice);
+        }
+        notice.textContent = "在线功能暂不可用，静态内容仍可浏览";
+        console.warn("qmjy backend health check failed:", error);
+        return false;
+      } finally {
+        healthCheckPromise = null;
+      }
+    })();
+    return healthCheckPromise;
   }
 
   document.addEventListener("DOMContentLoaded", () => {
