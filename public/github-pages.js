@@ -4,7 +4,37 @@
   const API_BASE = "https://qmjy-portal.qmjy.workers.dev";
   const API = "https://api.github.com/repos/" + REPO;
   const nativeFetch = window.fetch.bind(window);
+  const API_TIMEOUT_MS = 30000;
   let profileCache, forumCache, musicCache;
+
+  // Bound backend requests so a stalled connection cannot leave the UI hanging.
+  // Retry only idempotent reads; never replay POSTs that may have reached the server.
+  async function requestBackend(target, input, init = {}, method = "GET") {
+    const safeRead = method === "GET" || method === "HEAD";
+    const attempts = safeRead ? 2 : 1;
+    let lastError;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+      try {
+        const request = input instanceof Request ? new Request(target, input) : target;
+        const response = await nativeFetch(request, { ...init, mode: "cors", signal: controller.signal });
+        if (safeRead && attempt === 0 && [502, 503, 504].includes(response.status)) {
+          try { await response.body?.cancel(); } catch (_) {}
+          await new Promise(resolve => setTimeout(resolve, 300));
+          continue;
+        }
+        return response;
+      } catch (error) {
+        lastError = error;
+        if (!safeRead || attempt + 1 >= attempts) throw error;
+        await new Promise(resolve => setTimeout(resolve, 300));
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw lastError || new Error("后端请求失败");
+  }
 
   const json = (value, status = 200) => new Response(JSON.stringify(value), {
     status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
@@ -20,7 +50,7 @@
     const fallback = await readJson("./data/profile.json", {});
     let remote = {};
     try {
-      const response = await nativeFetch(API_BASE + "/profile/get", { cache: "no-store", mode: "cors" });
+      const response = await requestBackend(API_BASE + "/profile/get", API_BASE + "/profile/get", { cache: "no-store" }, "GET");
       if (!response.ok) throw new Error("HTTP " + response.status);
       profileCache = await response.json();
       remote = profileCache || {};
@@ -40,7 +70,7 @@
   }
   async function getForum() {
     try {
-      const response = await nativeFetch(API_BASE + "/forum/get", { cache: "no-store", mode: "cors" });
+      const response = await requestBackend(API_BASE + "/forum/get", API_BASE + "/forum/get", { cache: "no-store" }, "GET");
       if (!response.ok) throw new Error("HTTP " + response.status);
       forumCache = await response.json();
       if (Array.isArray(forumCache) && forumCache.length) return forumCache;
@@ -50,7 +80,7 @@
   }
   async function getMusic() {
     try {
-      const response = await nativeFetch(API_BASE + "/music/list", { cache: "no-store", mode: "cors" });
+      const response = await requestBackend(API_BASE + "/music/list", API_BASE + "/music/list", { cache: "no-store" }, "GET");
       if (!response.ok) throw new Error("HTTP " + response.status);
       musicCache = await response.json();
     } catch (_) {
@@ -77,7 +107,7 @@
     if (!backend) return nativeFetch(input, init);
     const target = API_BASE + path + url.search;
     const forwarded = input instanceof Request ? new Request(target, input) : target;
-    return nativeFetch(forwarded, { ...init, mode: "cors" });
+    return requestBackend(target, forwarded, init, method);
   };
 
   const setText = (id, value) => {
@@ -373,12 +403,45 @@
   };
 
 
-  document.addEventListener("DOMContentLoaded", async () => {
+  let backendWasOnline = null;
+  async function checkBackendHealth() {
     try {
-      const response = await nativeFetch(API_BASE + "/health", { cache: "no-store", mode: "cors" });
-      if (!response.ok) console.warn("qmjy backend health:", response.status);
+      const response = await requestBackend(API_BASE + "/health", API_BASE + "/health", { cache: "no-store" }, "GET");
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const health = await response.json();
+      if (health.status !== "ok" || health.database !== "ok") throw new Error("Worker/D1 health check failed");
+      if (backendWasOnline === false && typeof window.showToast === "function") window.showToast("在线服务已恢复。");
+      backendWasOnline = true;
+      const notice = document.getElementById("qmjy-backend-notice");
+      if (notice) notice.remove();
+      return true;
     } catch (error) {
-      console.warn("qmjy backend is not reachable yet:", error);
+      if (backendWasOnline !== false && typeof window.showToast === "function") {
+        window.showToast("在线服务暂时连接失败；主页、静态资料和曲库仍可浏览。");
+      }
+      backendWasOnline = false;
+      let notice = document.getElementById("qmjy-backend-notice");
+      if (!notice) {
+        notice = document.createElement("div");
+        notice.id = "qmjy-backend-notice";
+        notice.setAttribute("role", "status");
+        notice.style.cssText = "position:fixed;top:8px;right:8px;z-index:10001;max-width:82vw;padding:7px 11px;border-radius:14px;background:rgba(40,40,50,.88);color:#fff;font:12px/1.4 system-ui;box-shadow:0 3px 12px rgba(0,0,0,.18)";
+        document.body.appendChild(notice);
+      }
+      notice.textContent = "在线功能暂不可用，静态内容仍可浏览";
+      console.warn("qmjy backend health check failed:", error);
+      return false;
     }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    checkBackendHealth();
+    window.addEventListener("online", checkBackendHealth);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkBackendHealth();
+    });
+    window.setInterval(() => {
+      if (!document.hidden) checkBackendHealth();
+    }, 90000);
   });
 })();
