@@ -102,6 +102,20 @@ async function profileGet(env) {
     return fallback;
   }
 }
+function mergeMusicTracks(databaseTracks, communitySnapshot, staticTracks) {
+  const merged = [];
+  const seen = new Set();
+  for (const source of [databaseTracks, communitySnapshot, staticTracks]) {
+    for (const track of Array.isArray(source) ? source : []) {
+      const file = String(track?.file || "").replace(/\\/g, "/").trim();
+      if (!file || seen.has(file)) continue;
+      seen.add(file);
+      merged.push(track);
+    }
+  }
+  return merged;
+}
+
 function mergeForumPosts(databasePosts, snapshotPosts) {
   const merged = Array.isArray(databasePosts) ? databasePosts.slice() : [];
   const available = new Map();
@@ -293,8 +307,7 @@ async function handle(request, env) {
         env.DB.prepare("SELECT id FROM community_music ORDER BY id DESC LIMIT 200").all()
       ]);
       posts = mergeForumPosts(forumRows.results, snapshot).length;
-      songs = (Array.isArray(tracks) ? tracks.length : 0) +
-        (Array.isArray(musicRows.results) ? musicRows.results.length : 0);
+      songs = mergeMusicTracks(musicRows.results, communitySnapshot, tracks).length;
     } catch (error) {
       databaseAvailable = false;
       console.warn("[qmjy-stats] D1 unavailable; returning static forum and music counts:", error?.name || "Error");
@@ -336,13 +349,10 @@ async function handle(request, env) {
     const communitySnapshot = await readStaticJson(env, "/data/community-music.json", []);
     try {
       const { results } = await env.DB.prepare("SELECT name, file, category, mime, created_at FROM community_music ORDER BY id DESC LIMIT 200").all();
-      return json([...(Array.isArray(results) ? results : []), ...(Array.isArray(snapshot) ? snapshot : [])]);
+      return json(mergeMusicTracks(results, communitySnapshot, snapshot));
     } catch (error) {
       console.warn("[qmjy-music] D1 unavailable; returning static community and catalog manifests:", error?.name || "Error");
-      return json([
-        ...(Array.isArray(communitySnapshot) ? communitySnapshot : []),
-        ...(Array.isArray(snapshot) ? snapshot : [])
-      ]);
+      return json(mergeMusicTracks([], communitySnapshot, snapshot));
     }
   }
   if (method === "GET" && path.startsWith("/music/file/")) {
