@@ -156,8 +156,32 @@ async function handle(request, env) {
   if (method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" } });
 
   if (method === "GET" && path === "/health") {
-    try { await env.DB.prepare("SELECT 1 AS ok").first(); return json({ status: "ok", service: "qmjy-portal-worker", database: "ok", media: "static_assets" }); }
-    catch { return json({ status: "degraded", service: "qmjy-portal-worker", database: "unavailable_or_unconfigured", media: "static_assets" }, 503); }
+    // Validate the schema used by every live feature, not just that the D1 binding responds.
+    // LIMIT 0 verifies table/column availability without reading user records.
+    const requiredSchema = [
+      "SELECT id, data, updated_at FROM profile LIMIT 0",
+      "SELECT id, content, created_at, legacy_time FROM forum_posts LIMIT 0",
+      "SELECT id, state, version, updated_at FROM gomoku_state LIMIT 0",
+      "SELECT bucket, window_start, count FROM rate_limits LIMIT 0",
+      "SELECT token_hash, expires_at FROM admin_sessions LIMIT 0",
+      "SELECT token_hash, expires_at FROM ai_owner_sessions LIMIT 0",
+      "SELECT asset_key, content_type, data, updated_at FROM site_assets LIMIT 0",
+      "SELECT id, name, file, category, mime, sha256, created_at FROM community_music LIMIT 0"
+    ];
+    try {
+      await env.DB.prepare("SELECT 1 AS ok").first();
+      await Promise.all(requiredSchema.map(query => env.DB.prepare(query).first()));
+      return json({ status: "ok", service: "qmjy-portal-worker", database: "ok", schema: "ok", media: "static_assets" });
+    } catch (error) {
+      console.warn("[qmjy-health] D1 health/schema check failed:", error?.name || "Error");
+      return json({
+        status: "degraded",
+        service: "qmjy-portal-worker",
+        database: "unavailable_or_unconfigured",
+        schema: "incomplete_or_unavailable",
+        media: "static_assets"
+      }, 503);
+    }
   }
   if (method === "GET" && path === "/admin/check") {
     const denied = await requireAdmin(request, env);
