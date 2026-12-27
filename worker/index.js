@@ -211,7 +211,12 @@ async function handle(request, env) {
       const clean = Object.fromEntries(Object.entries(data).filter(([k,v]) => /^[a-zA-Z_]{1,40}$/.test(k) && ["string","number","boolean"].includes(typeof v)).map(([k,v]) => [k, String(v).slice(0, 2000)]));
       await env.DB.prepare("INSERT INTO profile(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(clean)).run();
       return json({ status: "ok" });
-    } catch (e) { return bad(e.message); }
+    } catch (error) {
+      if (error instanceof SyntaxError) return bad("请求格式无效");
+      if (error?.message === "请求内容过大") return bad("资料内容过大。", 413);
+      console.error("[qmjy-profile] update failed:", error?.name || "Error");
+      return bad("资料保存失败，请稍后重试。", 503);
+    }
   }
   if (method === "GET" && path === "/forum/get") {
     const { results } = await env.DB.prepare("SELECT content, COALESCE(legacy_time, strftime('%m月%d日 %H:%M', created_at)) AS time FROM forum_posts ORDER BY id DESC LIMIT 100").all();
@@ -227,16 +232,28 @@ async function handle(request, env) {
       if (!content || content.length > 2000) return bad("帖子内容须为 1–2000 字");
       await env.DB.prepare("INSERT INTO forum_posts(content) VALUES(?)").bind(content).run();
       return json({ status: "ok" });
-    } catch (e) { return bad(e.message); }
+    } catch (error) {
+      if (error instanceof SyntaxError) return bad("请求格式无效");
+      if (error?.message === "请求内容过大") return bad("帖子内容过大。", 413);
+      console.error("[qmjy-forum] post failed:", error?.name || "Error");
+      return bad("论坛暂时无法发布，请稍后重试。", 503);
+    }
   }
   if (method === "GET" && path === "/stats/get") {
-    const row = await env.DB.prepare("SELECT COUNT(*) AS posts FROM forum_posts").first();
     const snapshot = await readStaticJson(env, "/data/forum.json", []);
     const tracks = await readStaticJson(env, "/data/music.json", []);
     const snapshotPosts = Array.isArray(snapshot) ? snapshot.length : 0;
-    const databasePosts = Number(row?.posts || 0);
     const songs = Array.isArray(tracks) ? tracks.length : 0;
-    return json({ days: 0, songs, posts: databasePosts + snapshotPosts });
+    let databasePosts = 0;
+    let databaseAvailable = true;
+    try {
+      const row = await env.DB.prepare("SELECT COUNT(*) AS posts FROM forum_posts").first();
+      databasePosts = Number(row?.posts || 0);
+    } catch (error) {
+      databaseAvailable = false;
+      console.warn("[qmjy-stats] D1 count unavailable; returning static counts:", error?.name || "Error");
+    }
+    return json({ days: 0, songs, posts: databasePosts + snapshotPosts, database_available: databaseAvailable });
   }
   if (method === "GET" && path === "/avatar") {
     try {
@@ -334,7 +351,10 @@ async function handle(request, env) {
       await env.DB.prepare("INSERT INTO community_music(name,file,category,mime,sha256) VALUES(?,?,?,?,?)")
         .bind(displayName, file, category, mimeTypes[ext], hash).run();
       return json({ status: "ok", name: displayName, file, category, mime: mimeTypes[ext] }, 201);
-    } catch (e) { return bad(e.message || "音乐上传失败", 503); }
+    } catch (error) {
+      console.error("[qmjy-music] upload failed:", error?.name || "Error");
+      return bad("音乐上传失败，请稍后重试。", 503);
+    }
   }
   if (method === "POST" && path === "/ai/owner-login") {
     if (!env.OWNER_MODE_PASSWORD || env.OWNER_MODE_PASSWORD.length < 16) return json({ error: "主人模式尚未配置或密码强度不足。" }, 503);
